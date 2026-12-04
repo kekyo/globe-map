@@ -1,0 +1,15 @@
+{
+  "url": "https://cyberjapandata.gsi.go.jp/xyz/dem_png/14/14505/6469.png",
+  "z": 14,
+  "x": 14505,
+  "y": 6469,
+  "checked": "2026-10-29",
+  "bytes": 109780,
+  "contentType": "image/png",
+  "cors": "*",
+  "credit": {
+    "text": "国土地理院",
+    "url": "https://maps.gsi.go.jp/development/ichiran.html"
+  },
+  "terms": "https://www.gsi.go.jp/kikakuchousei/kikakuchousei40182.html"
+}

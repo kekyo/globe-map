@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="./images/globe-map-128.png" />
+    <title>globe-map demos</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        background: #0b1118;
+        color: #edf4fa;
+        font:
+          16px/1.55 system-ui,
+          sans-serif;
+      }
+      body {
+        max-width: 68rem;
+        margin: auto;
+        padding: 0 clamp(1rem, 5vw, 4rem);
+      }
+      header,
+      .brand,
+      .actions {
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+      }
+      header {
+        justify-content: space-between;
+        padding: 1.25rem 0;
+        border-bottom: 1px solid #293744;
+      }
+      .brand {
+        gap: 0.6rem;
+        font-size: 1.25rem;
+        font-weight: 650;
+        letter-spacing: -0.04em;
+      }
+      h1,
+      h2 {
+        line-height: 1.15;
+        letter-spacing: -0.04em;
+      }
+      h1 {
+        margin: 0.95em 0 0.65em;
+        font-size: clamp(2.2rem, 5vw, 3.5rem);
+      }
+      .demos {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+        gap: 1.5rem;
+      }
+      article {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        border: 1px solid #2b3b49;
+        border-radius: 1rem;
+        background: #131e29;
+      }
+      article img {
+        width: 100%;
+        aspect-ratio: 16 / 9;
+        object-fit: contain;
+        background: #060d13;
+      }
+      h2 {
+        font-size: 1.65rem;
+        margin: 1.5rem 1.5rem 0;
+      }
+      p {
+        margin: 0.65rem 1.5rem 1.5rem;
+        color: #b9c8d5;
+      }
+      a {
+        color: inherit;
+        text-underline-offset: 0.2em;
+      }
+      .actions {
+        margin: auto 1.5rem 1.5rem;
+        flex-wrap: wrap;
+        font-size: 0.95rem;
+      }
+      .open {
+        padding: 0.55rem 1rem;
+        border-radius: 0.5rem;
+        background: #99e6ca;
+        color: #09241e;
+        font-weight: 650;
+        text-decoration: none;
+      }
+      .open::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+      }
+      .source {
+        position: relative;
+      }
+      a:hover {
+        color: #99e6ca;
+      }
+      .open:hover {
+        background: #c3f7e5;
+        color: #09241e;
+      }
+      footer {
+        margin: 1.5rem 0;
+        color: #a5b6c6;
+        font-size: 0.875rem;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <img src="./images/globe-map-128.png" alt="" width="40" height="40" />
+        globe-map
+      </div>
+      <a href="https://github.com/kekyo/globe-map">GitHub ↗</a>
+    </header>
+    <main>
+      <h1>Interactive demos</h1>
+      <div class="demos">
+        <article>
+          <img
+            src="./images/openstreetmap-globe.png"
+            alt="Globe centered on East Asia"
+          />
+          <h2>OpenStreetMap</h2>
+          <p>
+            Switch between raster and vector maps, inspect buildings, or fly to
+            Mount Fuji to explore the terrain.
+          </p>
+          <div class="actions">
+            <a class="open" href="./osm/" aria-label="Open OpenStreetMap demo"
+              >Open demo →</a
+            >
+            <a
+              class="source"
+              href="https://github.com/kekyo/globe-map/tree/main/examples/osm"
+              aria-label="View OpenStreetMap source"
+              >View source</a
+            >
+          </div>
+        </article>
+        <article>
+          <img
+            src="./images/many-icons.webp"
+            alt="Colored arrows over a map of Nagoya"
+          />
+          <h2>Many icons</h2>
+          <p>
+            Move up to 100,000 arrows around Nagoya Station. Follow one arrow or
+            compare frame rates as you change the number of icons.
+          </p>
+          <div class="actions">
+            <a
+              class="open"
+              href="./many-icons/"
+              aria-label="Open Many icons demo"
+              >Open demo →</a
+            >
+            <a
+              class="source"
+              href="https://github.com/kekyo/globe-map/tree/main/examples/many-icons"
+              aria-label="View Many icons source"
+              >View source</a
+            >
+          </div>
+        </article>
+      </div>
+    </main>
+    <footer>
+      Map data
+      <a href="https://www.openstreetmap.org/copyright"
+        >© OpenStreetMap contributors</a
+      >
+    </footer>
+  </body>
+</html>

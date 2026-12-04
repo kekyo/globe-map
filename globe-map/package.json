@@ -1,0 +1,82 @@
+{
+  "name": "globe-map",
+  "version": "0.0.1",
+  "description": "A WebGL 3D globe map rendering library",
+  "keywords": [
+    "gis",
+    "earth",
+    "globe",
+    "maps",
+    "webassembly",
+    "webgl2",
+    "vertical-near-sided-perspective",
+    "react"
+  ],
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.cjs"
+    },
+    "./controls": {
+      "types": "./dist/controls.d.ts",
+      "import": "./dist/controls.mjs",
+      "require": "./dist/controls.cjs"
+    },
+    "./react": {
+      "types": "./dist/react.d.ts",
+      "import": "./dist/react.mjs",
+      "require": "./dist/react.cjs"
+    },
+    "./benchmark": {
+      "types": "./dist/benchmark.d.ts",
+      "import": "./dist/benchmark.mjs",
+      "require": "./dist/benchmark.cjs"
+    }
+  },
+  "files": [
+    "LICENSE.htmlparser2",
+    "LICENSE.protobuf",
+    "dist"
+  ],
+  "scripts": {
+    "build": "node scripts/build-assets.mjs && vite build && tsc -p tsconfig.build.json",
+    "pack": "screw-up pack --pack-destination ../artifacts",
+    "test": "node test.ts",
+    "pretest": "npm run build && npm run test:cppcheck",
+    "test:cppcheck": "make -f tests/native/Makefile cppcheck",
+    "check": "tsc -p tsconfig.json"
+  },
+  "peerDependencies": {
+    "react": ">=18.0.0"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@bufbuild/protobuf": "2.17.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@playwright/mcp": "0.0.82",
+    "@types/node": ">=24.0.0",
+    "@types/react": ">=18.0.0",
+    "@types/react-dom": ">=18.0.0",
+    "emsdk-env": ">=0.12.0",
+    "funcity": ">=1.5.0",
+    "htmlparser2": "12.0.0",
+    "playwright": "1.64.0-alpha-1789764292000",
+    "prettier-max": ">=1.16.0",
+    "react": ">=18.0.0",
+    "react-dom": ">=18.0.0",
+    "screw-up": ">=1.36.0",
+    "sharp": ">=0.35.6",
+    "typescript": ">=6.0.3",
+    "vite": ">=5.0.0",
+    "vitest": ">=5.0.0"
+  }
+}

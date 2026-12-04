@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Native icon atlas</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: #fff;
+      }
+      canvas {
+        display: block;
+        width: 600px;
+        height: 400px;
+      }
+      #phase {
+        position: absolute;
+        top: 400px;
+        left: 0;
+        width: 40px;
+        height: 32px;
+        background: #000;
+      }
+      #phase > span {
+        position: absolute;
+        width: 8px;
+        background: #fff;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas></canvas>
+    <div id="phase" aria-hidden="true"></div>
+    <script type="module" src="./icon-atlas-runtime-harness.ts"></script>
+  </body>
+</html>

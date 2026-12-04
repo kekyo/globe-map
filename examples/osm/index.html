@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>globe-map - OpenStreetMap</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font:
+          14px/1.4 Inter,
+          system-ui,
+          sans-serif;
+      }
+      body {
+        margin: 0;
+      }
+      canvas {
+        display: block;
+        width: 100vw;
+        height: 100vh;
+      }
+      .tile-control {
+        position: absolute;
+        top: 12px;
+        left: 12px;
+        display: grid;
+        gap: 2px;
+        padding: 6px 10px;
+        max-width: calc(100vw - 44px);
+        max-height: calc(100dvh - 36px);
+        overflow: auto;
+        border: 1px solid #52615b;
+        border-radius: 12px;
+        background: rgb(220 232 229 / 70%);
+        backdrop-filter: blur(10px);
+        box-shadow: 0 6px 26px #07121166;
+        color: #15222a;
+      }
+      .tile-control-title {
+        font-size: 18px;
+      }
+      .tile-control hr {
+        margin: 4px 0;
+        border: 0;
+        border-top: 1px solid #52615b;
+      }
+      .map-options {
+        display: grid;
+        grid-template-columns: max-content 1fr;
+        align-items: center;
+        gap: 2px 8px;
+      }
+      .tile-control select {
+        min-width: 0;
+        font: inherit;
+      }
+      #selection {
+        max-width: min(19rem, 75vw);
+        max-height: 34vh;
+        overflow: auto;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      #building-options:not([hidden]) {
+        display: grid;
+      }
+      .credits {
+        position: absolute;
+        right: 0;
+        bottom: 0;
+        padding: 2px 6px;
+        background: white;
+        color: #174268;
+        font: 14px/1.4 sans-serif;
+        max-width: min(32rem, 85vw);
+        text-align: right;
+      }
+      .credits a {
+        color: inherit;
+      }
+      .credits ul {
+        max-height: 32vh;
+        overflow: auto;
+        margin: 4px 0;
+        padding-left: 22px;
+        text-align: left;
+      }
+      @media (max-width: 600px) {
+        .tile-control {
+          top: auto;
+          bottom: 48px;
+          left: 8px;
+          max-height: 38dvh;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <canvas id="globe" aria-label="OpenStreetMap globe"></canvas>
+      <div class="tile-control">
+        <div class="tile-control-title">
+          <a href="https://github.com/kekyo/globe-map/" target="_blank"
+            >globe-map <span id="version"></span> - OpenStreetMap</a
+          >
+        </div>
+        <hr />
+        <div class="map-options">
+          <label for="tile-type">Map type</label>
+          <select id="tile-type">
+            <option value="raster">Raster tiles</option>
+            <option value="vector">Vector tiles (light)</option>
+            <option value="vector-dark">Vector tiles (dark)</option>
+          </select>
+          <label for="mountain-view">Mountain view</label>
+          <select id="mountain-view">
+            <option value="">Choose a mountain…</option>
+          </select>
+        </div>
+        <label
+          ><input id="terrain-heights" type="checkbox" /> Show terrain</label
+        >
+        <small id="terrain-status" role="status"></small>
+        <div id="building-options" hidden>
+          <label
+            ><input id="building-heights" type="checkbox" checked /> Apply
+            building heights</label
+          >
+          <label
+            ><input id="building-shading" type="checkbox" checked /> Shade
+            building faces</label
+          >
+          <label
+            ><input id="cast-shadows" type="checkbox" checked /> Cast building
+            shadows</label
+          >
+          <label
+            ><input id="high-quality-shadows" type="checkbox" /> High-quality
+            shadows</label
+          >
+          <label
+            ><input id="label-overlay" type="checkbox" /> Always show labels in
+            front</label
+          >
+          <small id="height-note">Missing heights use building density.</small>
+        </div>
+        <button id="station-view" type="button">Reset location</button>
+        <hr />
+        <div>
+          <div>Drag: Pan</div>
+          <div>Wheel: Closer and away (Zoom)</div>
+          <div>Ctrl + Wheel: Up and down (Altitude)</div>
+          <div>Ctrl + Drag: Pitch</div>
+          <div>Shift + Drag: Rotate around center</div>
+        </div>
+        <hr />
+        <output id="selection" aria-live="polite"
+          >Click the map to inspect a location.</output
+        >
+      </div>
+      <div class="credits">
+        <details id="terrain-attribution" hidden>
+          <summary>Mapzen terrain · credits</summary>
+          <span></span>
+          <ul></ul>
+        </details>
+        <div id="attribution"></div>
+      </div>
+    </main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

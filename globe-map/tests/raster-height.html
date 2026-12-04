@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="UTF-8" />
+  <title>Raster height driver</title>
+  <style>
+    body {
+      font: 16px sans-serif;
+      background: #eee;
+    }
+    canvas {
+      width: 600px;
+      height: 400px;
+      display: block;
+    }
+    label {
+      display: inline-block;
+      margin: 8px;
+    }
+    pre {
+      white-space: pre-wrap;
+    }
+  </style>
+  <form id="settings">
+    <label
+      >Image height (m)<input id="height" type="number" value="5000"
+    /></label>
+    <label
+      >Camera height (m)<input id="camera" type="number" value="10000"
+    /></label>
+    <label>Pitch (degrees)<input id="pitch" type="number" value="0" /></label>
+    <button>Apply</button>
+  </form>
+  <canvas id="globe"></canvas>
+  <pre id="status"></pre>
+  <script type="module" src="./raster-height-harness.ts"></script>
+</html>

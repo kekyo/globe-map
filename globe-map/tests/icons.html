@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>Icon orientation comparison</title>
+  <style>
+    body {
+      margin: 16px;
+      background: #0c1c26;
+      color: white;
+      font: 16px sans-serif;
+    }
+    main {
+      display: flex;
+      gap: 8px;
+    }
+    canvas {
+      width: 400px;
+      height: 500px;
+    }
+    label {
+      margin-right: 24px;
+    }
+    figure {
+      margin: 0;
+    }
+    figcaption {
+      padding: 12px 0;
+    }
+  </style>
+  <label
+    >Clockwise rotation
+    <input id="rotation" type="range" min="0" max="360" value="0"
+  /></label>
+  <label
+    >Camera bearing
+    <input id="bearing" type="range" min="0" max="360" value="35"
+  /></label>
+  <label
+    >Camera altitude
+    <input
+      id="altitude"
+      type="range"
+      min="7000000"
+      max="20000000"
+      step="100000"
+      value="12000000"
+  /></label>
+  <label>Individual appearance <input id="individual" type="checkbox" /></label>
+  <main></main>
+  <p id="ready">Loading images</p>
+  <script type="module" src="./icons.ts"></script>
+</html>

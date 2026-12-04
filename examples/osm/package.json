@@ -1,0 +1,19 @@
+{
+  "name": "globe-map-example-osm",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "check": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "globe-map": "*"
+  },
+  "devDependencies": {
+    "prettier-max": ">=1.16.0",
+    "screw-up": ">=1.36.0",
+    "typescript": ">=6.0.3",
+    "vite": ">=5.0.0"
+  }
+}

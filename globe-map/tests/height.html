@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Step 18 height driver</title>
+    <style>
+      body {
+        margin: 0;
+        color: #dce9f1;
+        background: #102332;
+        font: 14px system-ui;
+      }
+      canvas {
+        display: block;
+        width: 800px;
+        height: 600px;
+      }
+      form,
+      pre {
+        margin: 12px;
+        max-width: 780px;
+      }
+      form {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        align-items: center;
+      }
+      input[type='number'] {
+        width: 80px;
+      }
+      pre {
+        white-space: pre-wrap;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="globe"></canvas>
+    <form id="height-form">
+      <label>Height (m) <input id="height" type="number" value="5000" /></label>
+      <label><input id="missing" type="checkbox" /> Not supplied</label>
+      <label
+        >Reference
+        <select id="reference">
+          <option value="sphere">Drawing sphere</option>
+          <option value="wgs84-ellipsoid">WGS84 ellipsoid (unconverted)</option>
+        </select></label
+      >
+      <label
+        >Pitch
+        <select id="pitch">
+          <option value="0">0°</option>
+          <option value="12">12°</option>
+        </select></label
+      >
+      <label
+        ><input id="offset" type="checkbox" checked /> Offset from camera</label
+      >
+      <label
+        >Icon size
+        <select id="unit">
+          <option value="pixels">24 pixels</option>
+          <option value="meters">800 metres</option>
+        </select></label
+      >
+      <button>Apply</button>
+    </form>
+    <form id="performance-form">
+      <label
+        >Points
+        <select id="performance-count">
+          <option>10000</option>
+          <option>100000</option>
+        </select></label
+      >
+      <label
+        >Terrain
+        <select id="performance-terrain">
+          <option>none</option>
+          <option>flat</option>
+          <option>rough</option>
+        </select></label
+      >
+      <label
+        >Motion
+        <select id="performance-motion">
+          <option>still</option>
+          <option>camera</option>
+          <option>vertical</option>
+          <option>horizontal</option>
+        </select></label
+      >
+      <label
+        >Cloud (m)
+        <select id="performance-cloud">
+          <option value="">Off</option>
+          <option>0</option>
+          <option>5000</option>
+        </select></label
+      >
+      <button>Measure 24 frames</button>
+    </form>
+    <pre id="status">Preparing height driver…</pre>
+    <script type="module" src="./height-harness.ts"></script>
+  </body>
+</html>

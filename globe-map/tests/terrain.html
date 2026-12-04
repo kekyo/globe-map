@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="UTF-8" />
+  <link rel="icon" href="data:," />
+  <title>Synthetic terrain driver</title>
+  <style>
+    body {
+      font: 16px sans-serif;
+      background: #eee;
+    }
+    canvas {
+      display: block;
+      width: 600px;
+      height: 400px;
+    }
+    label {
+      display: inline-block;
+      margin: 8px;
+    }
+    pre {
+      white-space: pre-wrap;
+    }
+  </style>
+  <form id="settings">
+    <label><input id="point" type="checkbox" />Point</label>
+    <label
+      >Point location<select id="location">
+        <option value="mountain">Mountain (6,000 m)</option>
+        <option value="valley">Valley (-1,500 m)</option>
+      </select></label
+    >
+    <label
+      >Point height (m)<input id="height" type="number" value="6500"
+    /></label>
+    <label
+      >Point placement<select id="placement">
+        <option value="absolute">Absolute</option>
+        <option value="clamp-to-terrain">On rendered ground</option>
+        <option value="relative-to-terrain">Above rendered ground</option>
+      </select></label
+    >
+    <label
+      ><input id="cloud" type="checkbox" checked />Cloud at
+      <span id="cloud-height">5000</span> m</label
+    >
+    <label><input id="terrain" type="checkbox" checked />Terrain</label>
+    <button>Apply</button>
+    <button type="button" id="placements">Compare placements</button>
+  </form>
+  <p>
+    Compare: red = on terrain; green = terrain +1,000 m; yellow = absolute 6,500
+    m.
+  </p>
+  <canvas id="globe"></canvas>
+  <pre id="status"></pre>
+  <script type="module" src="./terrain-harness.ts"></script>
+</html>

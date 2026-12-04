@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="UTF-8" />
+  <title>Elevation input driver</title>
+  <style>
+    body {
+      font: 16px sans-serif;
+      background: #eee;
+    }
+    canvas {
+      display: block;
+      width: 600px;
+      height: 400px;
+    }
+    pre {
+      white-space: pre-wrap;
+    }
+  </style>
+  <h1>Elevation input driver</h1>
+  <p>
+    Fixed GSI DEM10B sample at Mount Fuji. Source heights are explicitly
+    approximated as drawing-sphere metres.
+  </p>
+  <p>
+    <a href="https://maps.gsi.go.jp/development/ichiran.html">国土地理院</a>
+  </p>
+  <canvas id="globe"></canvas>
+  <pre id="status"></pre>
+  <script type="module" src="./elevation-harness.ts"></script>
+</html>

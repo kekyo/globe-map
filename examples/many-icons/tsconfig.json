@@ -1,0 +1,4 @@
+{
+  "extends": "../../globe-map/tsconfig.json",
+  "include": ["*.ts", "*.tsx"]
+}

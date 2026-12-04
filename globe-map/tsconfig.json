@@ -1,0 +1,16 @@
+{
+  "extends": "./tsconfig.build.json",
+  "compilerOptions": {
+    "rootDir": "..",
+    "noEmit": true,
+    "declaration": false,
+    "emitDeclarationOnly": false,
+    "paths": {
+      "globe-map": ["./src/index.ts"],
+      "globe-map/controls": ["./src/controls.ts"],
+      "globe-map/react": ["./src/react.tsx"],
+      "globe-map/benchmark": ["./src/benchmark.ts"]
+    }
+  },
+  "include": ["src", "tests", "benchmarks", "test.ts", "vitest.config.ts"]
+}

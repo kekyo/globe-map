@@ -1,0 +1,34 @@
+{
+  "name": "globe-map-workspace",
+  "author": "Kouji Matsui (@kekyo@mi.kekyo.net)",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/kekyo/globe-map.git",
+    "directory": "globe-map"
+  },
+  "homepage": "https://github.com/kekyo/globe-map#readme",
+  "private": true,
+  "workspaces": [
+    "globe-map",
+    "examples/osm",
+    "examples/many-icons"
+  ],
+  "scripts": {
+    "dependencies": "reskill",
+    "dev": "npm run dev --workspace=examples/osm --",
+    "build": "npm run build --workspaces",
+    "pack": "npm run pack --workspace=globe-map",
+    "test": "npm test --workspace=globe-map --",
+    "test:cppcheck": "npm run test:cppcheck --workspace=globe-map",
+    "check": "npm run check --workspaces"
+  },
+  "readme": "README_pack.md",
+  "files": [
+    "LICENSE",
+    "images/globe-map-128.png"
+  ],
+  "devDependencies": {
+    "resolved-killer": ">=1.1.0"
+  }
+}

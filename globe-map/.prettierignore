@@ -1,0 +1,45 @@
+# Dependencies
+deps/
+node_modules/
+package-lock.json
+
+# Build outputs
+dist/
+build/
+*.min.js
+*.min.css
+*.tsbuildinfo
+
+# Test results
+artifacts/
+tests/fixtures/
+test-results/
+
+# IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Environment files
+.env
+.env.local
+.env.*.local
+
+# Logs
+*.log
+logs/
+npm-debug.log*
+
+# Temporary files
+tmp/
+temp/
+*.tmp
+
+# Generated files
+*.generated.*
+generated/
+
+# Documents
+*.md
