@@ -14,6 +14,7 @@ export const createDemoTimelineSource = (
   getLatestTime: async (signal) => await client.getLatestTime(signal),
   getAdjacentRecordTime: async (time, direction, signal) =>
     await client.getAdjacentRecordTime(time, direction, signal),
+  subscribeIndex: client.subscribeIndex,
   subscribe: (interest, listener) => client.subscribe(interest, listener),
   read: async (request, signal) => await client.read(request, signal),
 });

@@ -27,6 +27,7 @@ export const createClient = () => {
   let serial = 0;
   const calls = new Map<number, (reply: Reply) => void>();
   const simulation: Simulation = { delay: 0, reverse: false, fail: false };
+  const index = new Set<() => void>();
   let offline = false;
   const subscriptions = new Map<
     number,
@@ -46,6 +47,7 @@ export const createClient = () => {
   worker.onmessage = ({ data }: MessageEvent<Message>) => {
     if ('stats' in data) {
       Object.assign(stats, data.stats);
+      if (!offline) for (const listener of index) listener();
       return;
     }
     if ('notify' in data) {
@@ -115,6 +117,10 @@ export const createClient = () => {
         { kind: 'read', request },
         signal
       ),
+    subscribeIndex: (listener: () => void) => {
+      index.add(listener);
+      return () => index.delete(listener);
+    },
     subscribe: (interest: TimelineInterest, listener: () => void) => {
       const subscription = ++serial;
       const entry = { interest, listener, count: 0 };
@@ -153,6 +159,7 @@ export const createClient = () => {
     setOffline: (value: boolean) => {
       offline = value;
       if (offline) fail('Disconnected');
+      else for (const listener of index) listener();
       for (const [subscription, entry] of subscriptions) {
         send({ subscription, interest: offline ? null : entry.interest });
         if (!offline) entry.listener();
@@ -167,6 +174,7 @@ export const createClient = () => {
     }),
     release: () => {
       fail('Worker closed');
+      index.clear();
       worker.terminate();
     },
   };

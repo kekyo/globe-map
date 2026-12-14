@@ -126,6 +126,15 @@ it('plays the selected map without moving the other playhead', async () => {
     .poll(async () => await page.locator('#cache').textContent())
     .toMatch(/[1-9]\d*\.\d% hits/);
   await call('browser_take_screenshot', { type: 'png' });
+  await select('custom');
+  await call('browser_click', { target: '#sample' });
+  await expect.poll(read).toMatch(/00:00:02 · ready · (49|50)$/);
+  await call('browser_click', { target: '#pin' });
+  await call('browser_click', { target: '#late' });
+  await expect.poll(read).toContain('pinned (changed)');
+  await call('browser_click', { target: '#pin' });
+  await call('browser_click', { target: '#next' });
+  await expect.poll(read).toContain('00:00:05 · ready');
   const video = page.video()!;
   await context.close();
   // Opposite motions cancel in a centroid. Count marker pixels that move

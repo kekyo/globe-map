@@ -49,6 +49,9 @@ export interface PointTimelineState extends Omit<
 
 /** Time index shared by synchronous and remote providers. */
 export interface PointTimelineQueries {
+  /** @param listener Called when the global time index may have changed, independently of the view.
+   * @returns Remove the listener. Absent for providers without index notifications. */
+  readonly subscribeIndex?: (listener: () => void) => () => void;
   /** @returns Retained UTC coverage, or null without timed observations. */
   readonly getRange: () =>
     PointHistoryRange | null | Promise<PointHistoryRange | null>;
@@ -150,6 +153,9 @@ export interface PointTimelineCacheStats {
 
 /** Read-only connection to an independently written timeline. */
 export interface PointTimelineSource {
+  /** @param listener Notify changes to global search results, without sending observations.
+   * @returns Remove the listener. */
+  readonly subscribeIndex?: (listener: () => void) => () => void;
   /** @param signal Cancel on teardown. @returns Full retained range. */
   readonly getRange: (signal: AbortSignal) => Promise<PointHistoryRange | null>;
   /** @param signal Cancel on teardown. @returns Latest committed observation. */
@@ -213,7 +219,10 @@ export interface PointTimelineTarget {
 
 /** One renderer per display. */
 export interface PointTimelineRenderer extends PointTimelineQueries {
-  /** @param request Selection to publish on the bound target. */
+  /** @param request Selection to publish on the bound target.
+   * @param signal Aborted on interruption or disposal.
+   * @returns Nothing after synchronous publication, or a promise for asynchronous work.
+   * @remarks Publish exactly once with the original request object. Obsolete requests are rejected. */
   readonly render: (
     request: PointTimelineRequest,
     signal: AbortSignal
@@ -229,7 +238,10 @@ export interface PointTimelineRenderer extends PointTimelineQueries {
   readonly release: () => void;
 }
 
-/** Factory for a view-local renderer. */
+/** Factory for a view-local renderer.
+ * @remarks Borrow the target only while its renderer is open. The renderer owns its
+ * subscriptions, outstanding reads and native inputs. Release each temporary
+ * input after the synchronous target call, including when the call throws. */
 export interface PointTimelineProvider {
   /** @param target View-owned destination. @returns An independent renderer. */
   readonly createDisplay: (

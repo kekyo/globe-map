@@ -5,10 +5,14 @@
 
 import { expect, it, onTestFinished } from 'vitest';
 import { createStore } from '../../examples/timeline/server/store.ts';
+import { combinePointTimelines } from '../src/index.ts';
 import { createCore } from '../src/core.ts';
 import { createGlobeDataState } from '../src/globe-data-state.ts';
 import { createLayerEngine } from '../src/layer-engine.ts';
 import type {
+  PointTimelineProvider,
+  PointTimelineRequest,
+  PointTimelineTarget,
   PointTimelineSnapshot,
   PointTimelineSource,
 } from '../src/index.ts';
@@ -327,4 +331,109 @@ it('matches snapshot coordinates and provenance a day apart with a fixed cache b
   expect(totals[1].reads).toBe(3);
   expect(totals[1].hits).toBe(45);
   expect(totals[1].bytesReceived).toBeLessThan(totals[0].bytesReceived);
+});
+it('accepts a public renderer and rejects foreign, released or obsolete results before publication', async () => {
+  const { view, data } = await setup();
+  const foreign = await setup();
+  const create = (owner: typeof data, lng: number) =>
+    owner.histories.createPointHistory([
+      {
+        kind: 'sample',
+        id: 'p',
+        utcTimeMs: 10,
+        endUtcTimeMs: null,
+        point: { id: 'p', lng, lat: 0, z: 0, attributes: {} },
+        segment: null,
+      },
+    ]);
+  let track = create(data, 1);
+  let target!: PointTimelineTarget,
+    last!: PointTimelineRequest,
+    notify = () => {};
+  const provider: PointTimelineProvider = {
+    createDisplay: (destination) => {
+      target = destination;
+      return {
+        getRange: () => track.range,
+        getLatestTime: () => track.latestUtcTimeMs,
+        getAdjacentRecordTime: (time, direction) =>
+          track.adjacentRecordTime(time, direction),
+        render: (request) => {
+          last = request;
+          destination.history(request, track, request.time ?? 10);
+        },
+        subscribe: (listener) => {
+          notify = listener;
+          return () => {
+            notify = () => {};
+          };
+        },
+        release: () => track.release(),
+      };
+    },
+  };
+  const display = view.createTimelineDisplay(provider);
+  expect(display.followLatest().status).toBe('ready');
+  const previous = last;
+  track.release();
+  track = create(data, 2);
+  notify();
+  expect(view.getPoint('p')?.lng).toBe(2);
+  expect(() => target.snapshot(previous, snapshot(10))).toThrow();
+  expect(() => target.snapshot(last, snapshot(10))).toThrow();
+  track.release();
+  track = create(foreign.data, 7);
+  expect(() => display.seek(10)).toThrow();
+  expect(display.getSelected('p')?.point.lng).toBe(2);
+  track.release();
+  track = create(data, 9);
+  track.release();
+  expect(() => display.seek(10)).toThrow();
+  expect(view.getPoint('p')?.lng).toBe(2);
+  display.release();
+  expect(() => target.snapshot(last, snapshot(10))).toThrow();
+});
+it('combines native and remote search candidates without enumerating the history', async () => {
+  const { view, data } = await setup();
+  const remote = view.createTimelineDisplay(
+    data.createPointTimelineProvider(source)
+  );
+  const index = combinePointTimelines([
+    remote,
+    {
+      getRange: () => ({ startUtcTimeMs: -10, endUtcTimeMs: 20 }),
+      getLatestTime: () => 20,
+      getAdjacentRecordTime: () => null,
+    },
+  ]);
+  expect(await index.getRange()).toEqual({
+    startUtcTimeMs: -10,
+    endUtcTimeMs: 100,
+  });
+  expect(await index.getLatestTime()).toBe(100);
+  expect(await index.getAdjacentRecordTime(10, 'previous')).toBe(9);
+});
+it('notifies global time-index observers without reloading local coordinates', async () => {
+  const { view, data } = await setup();
+  let updates = 0,
+    announce: (() => void) | undefined;
+  const display = view.createTimelineDisplay(
+    data.createPointTimelineProvider({
+      ...source,
+      subscribeIndex: (listener) => {
+        announce = listener;
+        return () => {
+          announce = undefined;
+        };
+      },
+    })
+  );
+  display.subscribeIndex!(() => updates++);
+  display.followLatest();
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  announce!();
+  expect(updates).toBe(1);
+  expect(display.getCacheStats().reads).toBe(1);
+  display.release();
+  expect(announce).toBeUndefined();
 });

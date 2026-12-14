@@ -36,6 +36,7 @@ jobs:
           cp images/globe-map-128.png images/openstreetmap-globe.png images/many-icons.webp _site/images/
           cp -R examples/osm/dist _site/osm
           cp -R examples/many-icons/dist _site/many-icons
+          cp -R examples/timeline/dist _site/timeline
 
       - name: Check the published paths and version in Chromium
         if: steps.release.outputs.publish == 'true'

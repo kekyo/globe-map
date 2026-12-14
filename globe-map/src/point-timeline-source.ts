@@ -28,7 +28,9 @@ export const validateProvider = (
   provider: PointTimelineProvider,
   owner: RecordTimeFactory
 ) => {
-  if (owners.get(provider) !== owner)
+  if (typeof provider.createDisplay !== 'function')
+    throw new TypeError('Missing timeline renderer.');
+  if (owners.has(provider) && owners.get(provider) !== owner)
     throw new RangeError('Timeline provider belongs to another dataset.');
 };
 
@@ -138,10 +140,45 @@ export const adaptTimeline = (
         }
       };
       return {
-        getRange: async () => await source.getRange(lifetime.signal),
-        getLatestTime: async () => await source.getLatestTime(lifetime.signal),
-        getAdjacentRecordTime: async (time, direction) =>
-          await source.getAdjacentRecordTime(time, direction, lifetime.signal),
+        ...(source.subscribeIndex
+          ? { subscribeIndex: source.subscribeIndex }
+          : {}),
+        getRange: async () => {
+          const range = await source.getRange(lifetime.signal);
+          lifetime.signal.throwIfAborted();
+          if (range === null) return null;
+          const { startUtcTimeMs: start, endUtcTimeMs: end } = range;
+          if (
+            !Number.isInteger(start) ||
+            !Number.isInteger(end) ||
+            !time(start) ||
+            !time(end) ||
+            end < start
+          )
+            throw new RangeError('Invalid timeline extent.');
+          return { startUtcTimeMs: start, endUtcTimeMs: end };
+        },
+        getLatestTime: async () => {
+          const latest = await source.getLatestTime(lifetime.signal);
+          lifetime.signal.throwIfAborted();
+          if (!time(latest)) throw new RangeError('Invalid latest time.');
+          return latest;
+        },
+        getAdjacentRecordTime: async (when, direction) => {
+          const candidate = await source.getAdjacentRecordTime(
+            when,
+            direction,
+            lifetime.signal
+          );
+          lifetime.signal.throwIfAborted();
+          if (
+            !time(candidate) ||
+            (candidate !== null &&
+              (direction === 'next' ? candidate <= when : candidate >= when))
+          )
+            throw new RangeError('Invalid adjacent record time.');
+          return candidate;
+        },
         render: (request, signal) => {
           const { time, interest } = request;
           if (

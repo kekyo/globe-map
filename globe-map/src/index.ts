@@ -15,6 +15,7 @@ export const createGlobeData = async (
 ): Promise<GlobeData> =>
   (await createGlobeDataRuntime(options, undefined)).data;
 export type { GlobeData, GlobeDataOptions, GlobeDataEvents } from './types.ts';
+export { combinePointTimelines } from './point-timeline-queries.ts';
 export {
   getTimelineTiles,
   type TimelineTileOptions,
@@ -32,6 +33,9 @@ export type {
   PointTimelineWindow,
   PointTimelineCacheStats,
   PointTimelineProviderOptions,
+  PointTimelineProvider,
+  PointTimelineRenderer,
+  PointTimelineTarget,
   PointTimelineRequest,
 } from './point-timeline-types.ts';
 export type { LinkedIconImage, LinkedIconUpdate } from './icon-types.ts';

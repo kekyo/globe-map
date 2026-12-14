@@ -11,8 +11,9 @@ import { openScene } from './scene.ts';
 import { station, cities, startEnd, dayStart } from './server/simulator.ts';
 import './style.css';
 
+document.getElementById('brand')!.textContent =
+  'globe-map ' + version + ' - Timeline';
 const scene = await openScene();
-document.getElementById('brand')!.textContent = 'globe-map ' + version;
 const Panel = () => {
   const [time, setTime] = useState(0),
     [playing, play] = useState(false);
@@ -28,6 +29,7 @@ const Panel = () => {
   }, [show, all, track]);
   const { display } = scene.past;
   const cache = display.getCacheStats();
+  const selected = display.getSelected(0);
   const simulation = scene.client.simulation;
   useEffect(() => {
     const timer = setInterval(() => setStats(scene.client.stats()), 250);
@@ -87,6 +89,7 @@ const Panel = () => {
           <option value="memory">In-memory</option>
           <option value="snapshot">External / Snapshot</option>
           <option value="window">External / Window</option>
+          <option value="custom">External / Custom</option>
         </select>
         <Button id="previous" onClick={async () => await step('previous')}>
           Previous
@@ -265,15 +268,27 @@ const Panel = () => {
             requests · {stats.pending} pending · {stats.received} points ·{' '}
             {stats.bytes} B (JSON)
           </output>
-          <output id="cache">
-            Playback · {cache.reads} reads · {(cache.bytes / 1024).toFixed(1)}{' '}
-            KiB cached ·{' '}
-            {(
-              (100 * cache.hits) /
-              Math.max(1, cache.hits + cache.reads)
-            ).toFixed(1)}
-            % hits · {(cache.heapBytes / 1048576).toFixed(1)} MiB WASM heap
-          </output>
+          {mode !== 'custom' && (
+            <output id="cache">
+              Playback · {cache.reads} reads · {(cache.bytes / 1024).toFixed(1)}{' '}
+              KiB cached ·{' '}
+              {(
+                (100 * cache.hits) /
+                Math.max(1, cache.hits + cache.reads)
+              ).toFixed(1)}
+              % hits · {(cache.heapBytes / 1048576).toFixed(1)} MiB WASM heap
+            </output>
+          )}
+          {selected && (
+            <output id="detail">
+              ID 0 · {selected.point.lng.toFixed(5)}° E · observed{' '}
+              {selected.record.observedUtcTimeMs} ms
+              {selected.record.interpolation &&
+                ' · interpolated to ' +
+                  selected.record.interpolation.endUtcTimeMs +
+                  ' ms'}
+            </output>
+          )}
           <span role="alert">{error || display.getState().error?.message}</span>
         </div>
       )}

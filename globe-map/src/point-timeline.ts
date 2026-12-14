@@ -24,6 +24,7 @@ import type {
 import type { CoordinateCore } from './core.ts';
 import type { PointHeightContext } from './height-context.ts';
 import type { RecordTimeFactory } from './record-time-types.ts';
+import { pointLiveHandle } from './point-live-handle.ts';
 import { pointHistoryHandle } from './point-history.ts';
 import { pointLiveHistoryTimeOwner } from './point-live-history.ts';
 import { copyArea } from './point-timeline-area.ts';
@@ -36,6 +37,7 @@ type Playback = Pick<
 >;
 const bind = (
   core: CoordinateCore,
+  heights: PointHeightContext,
   provider: PointTimelineProvider,
   view: Playback,
   options: PointHistorySeekOptions
@@ -54,6 +56,7 @@ const bind = (
   let finite: PointHistoryDisplay | undefined,
     live: PointLiveProjection | undefined;
   let selected: PointTimelineDisplay['getSelected'] = () => undefined;
+  const indexListeners = new Set<() => void>();
   const listeners = new Set<(state: PointTimelineState) => void>();
   let current: PointTimelineRequest | undefined;
   let controller = new AbortController();
@@ -156,12 +159,20 @@ const bind = (
     },
     history: (request, history, time) => {
       valid(request);
+      pointHistoryHandle(core, heights, history);
+      if (request.time !== null && request.time !== time)
+        throw new RangeError('Incorrect selection time.');
       const display = (finite ??= view.createHistoryDisplay());
       const result = display.seek(history, time, options);
       commit(request, time, result, display.getSelected);
     },
     latest: (request, selection) => {
       valid(request);
+      if (
+        request.time !== null ||
+        !pointLiveHandle(selection, core, heights, 'selection').full
+      )
+        throw new RangeError('Expected full latest selection.');
       const projection = (live ??= view.createLiveProjection());
       project(
         request,
@@ -171,6 +182,11 @@ const bind = (
     },
     evaluation: (request, evaluation) => {
       valid(request);
+      if (
+        !pointLiveHandle(evaluation, core, heights, 'evaluation').full ||
+        request.time !== evaluation.getState().utcTimeMs
+      )
+        throw new RangeError('Incorrect historical selection.');
       const projection = (live ??= view.createLiveProjection());
       project(
         request,
@@ -265,7 +281,19 @@ const bind = (
     if (pending) dirty = true;
     else refresh();
   });
+  const subscribeIndex = (listener: () => void) => {
+    active();
+    const offIndex = renderer.subscribeIndex!(() => {
+      if (!closed) listener();
+    });
+    const remove = () => {
+      if (indexListeners.delete(remove)) offIndex();
+    };
+    indexListeners.add(remove);
+    return remove;
+  };
   return {
+    ...(renderer.subscribeIndex ? { subscribeIndex } : {}),
     getRange: () => {
       active();
       return renderer.getRange();
@@ -276,6 +304,12 @@ const bind = (
     },
     getAdjacentRecordTime: (time, direction) => {
       active();
+      if (
+        !Number.isFinite(time) ||
+        Math.abs(time) > 8640000000000000 ||
+        !['previous', 'next'].includes(direction)
+      )
+        throw new RangeError('Invalid timeline search.');
       return renderer.getAdjacentRecordTime(time, direction);
     },
     seek: select,
@@ -328,6 +362,7 @@ const bind = (
       completeDisposal([
         () => controller.abort(),
         off,
+        ...indexListeners,
         renderer.release,
         () => finite?.release(),
         () => live?.release(),
@@ -365,6 +400,7 @@ export const timelineView = (
     close();
     display = bind(
       core,
+      heights,
       'createDisplay' in input ? input : nativeTimeline(input, times),
       view,
       options
@@ -375,6 +411,14 @@ export const timelineView = (
     view: {
       ...view,
       createTimelineDisplay,
+      createLiveProjection: () => {
+        close();
+        return view.createLiveProjection();
+      },
+      createHistoryDisplay: () => {
+        close();
+        return view.createHistoryDisplay();
+      },
       followSource: () => {
         close();
         view.followSource();

@@ -11,6 +11,7 @@ import {
   type PointTimelineDisplay,
   type PointView,
 } from 'globe-map';
+import { createDemoProvider } from './providers/demo-provider.ts';
 import { createClient } from './providers/server-client.ts';
 import { createDemoTimelineSource } from './providers/demo-source.ts';
 import { attachPointerControls } from 'globe-map/controls';
@@ -59,6 +60,7 @@ export const openScene = async () => {
   const remote = data.createPointTimelineProvider(
     createDemoTimelineSource(client)
   );
+  const custom = createDemoProvider(data, client);
   const windows = data.createPointTimelineProvider(
     createDemoTimelineSource(client),
     { windowMs: 10000, maxBytes: 1024 * 1024 }
@@ -189,7 +191,9 @@ export const openScene = async () => {
   let local: ReturnType<typeof record> | undefined;
   const select = (mode: string, time: number) => {
     const next = mode === 'memory' ? record() : undefined;
-    const input = next?.history ?? (mode === 'window' ? windows : remote);
+    const input =
+      next?.history ??
+      (mode === 'custom' ? custom : mode === 'window' ? windows : remote);
     latest.bind(input);
     past.bind(input);
     local?.release();

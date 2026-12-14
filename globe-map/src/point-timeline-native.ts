@@ -22,6 +22,9 @@ export const nativeTimeline = (
         ? { kind: 'live-history' as const, history: input }
         : { kind: 'history' as const, history: input };
     return {
+      ...(source.kind === 'live-history'
+        ? { subscribeIndex: source.history.subscribe }
+        : {}),
       getRange: () => index.range([source], 'union'),
       getLatestTime: () => index.latestTime([source]),
       getAdjacentRecordTime: (time, direction) =>
