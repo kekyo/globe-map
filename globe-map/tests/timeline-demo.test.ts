@@ -68,7 +68,7 @@ it('plays the selected map without moving the other playhead', async () => {
   const page = context.pages()[0];
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await call('browser_wait_for', { text: 'In-memory' });
+  await call('browser_wait_for', { text: 'Previous' });
   const read = async () => await page.locator('#past-time').textContent();
   expect(await read()).toContain('00:00:00');
   await call('browser_click', { target: '#play' });
@@ -76,6 +76,17 @@ it('plays the selected map without moving the other playhead', async () => {
   await call('browser_click', { target: '#play' });
   await call('browser_take_screenshot', { type: 'png' });
   expect(await page.locator('#latest-time').textContent()).toContain('00:01:');
+  const select = async (value: string) =>
+    await call('browser_evaluate', {
+      function: `()=>{const e=document.querySelector('#provider');e.value=${JSON.stringify(value)};e.dispatchEvent(new Event('change',{bubbles:true}));}`,
+    });
+  await select('snapshot');
+  await call('browser_click', { target: '#fail' });
+  await call('browser_click', { target: '#refresh' });
+  await expect.poll(read).toContain('error');
+  await call('browser_click', { target: '#fail' });
+  await call('browser_click', { target: '#refresh' });
+  await expect.poll(read).toContain('ready · 48');
   const video = page.video()!;
   await context.close();
   // Opposite motions cancel in a centroid. Count marker pixels that move

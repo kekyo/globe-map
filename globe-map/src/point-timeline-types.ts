@@ -32,7 +32,10 @@ export interface PointTimelineState extends Omit<
   'status'
 > {
   /** Coverage of the last request. */
-  readonly status: PointHistorySeekResult['status'] | 'gap';
+  readonly status:
+    PointHistorySeekResult['status'] | 'gap' | 'pending' | 'error';
+  /** Failure of the current request. Last confirmed values are preserved. */
+  readonly error?: Error;
   /** Requested UTC millisecond or null for latest. */
   readonly requestedTime: number | null;
   /** UTC millisecond of the confirmed selection. */
@@ -46,15 +49,51 @@ export interface PointTimelineState extends Omit<
 /** Time index shared by synchronous and remote providers. */
 export interface PointTimelineQueries {
   /** @returns Retained UTC coverage, or null without timed observations. */
-  readonly getRange: () => PointHistoryRange | null;
+  readonly getRange: () =>
+    PointHistoryRange | null | Promise<PointHistoryRange | null>;
   /** @returns Most recent observation time, independently of retention. */
-  readonly getLatestTime: () => number | null;
+  readonly getLatestTime: () => number | null | Promise<number | null>;
   /** @param time UTC milliseconds. @param direction Strict search direction.
    * @returns Nearest distinct time or null when exhausted. */
   readonly getAdjacentRecordTime: (
     time: number,
     direction: 'previous' | 'next'
-  ) => number | null;
+  ) => number | null | Promise<number | null>;
+}
+
+/** A complete membership for the request, including the time actually evaluated. */
+export interface PointTimelineSnapshot {
+  /** Discriminator for a server-evaluated result. */
+  readonly kind: 'snapshot';
+  /** Ready requires visible rows. All other statuses require empty rows. */
+  readonly status: PointHistorySeekResult['status'] | 'gap';
+  /** Selected UTC milliseconds, or null for an empty latest value. */
+  readonly utcTimeMs: number | null;
+  /** Original coordinates and the observations used to evaluate them. */
+  readonly rows: readonly PointTimelineRow[];
+  /** Observations excluded by validity or age. */
+  readonly expiredCount?: number;
+}
+
+/** Read-only connection to an independently written timeline. */
+export interface PointTimelineSource {
+  /** @param signal Cancel on teardown. @returns Full retained range. */
+  readonly getRange: (signal: AbortSignal) => Promise<PointHistoryRange | null>;
+  /** @param signal Cancel on teardown. @returns Latest committed observation. */
+  readonly getLatestTime: (signal: AbortSignal) => Promise<number | null>;
+  /** @param time UTC milliseconds. @param direction Strict search direction.
+   * @param signal Cancel on teardown. @returns Nearest individual record time. */
+  readonly getAdjacentRecordTime: (
+    time: number,
+    direction: 'previous' | 'next',
+    signal: AbortSignal
+  ) => Promise<number | null>;
+  /** @param request Time and evaluation options. @param signal Cancel obsolete work.
+   * @returns One complete response. Reject transport failures. */
+  readonly read: (
+    request: PointTimelineRequest,
+    signal: AbortSignal
+  ) => Promise<PointTimelineSnapshot>;
 }
 
 /** Selection request issued by one display. */
@@ -67,6 +106,11 @@ export interface PointTimelineRequest {
 
 /** View-owned destination. All inputs are borrowed for a single synchronous call. */
 export interface PointTimelineTarget {
+  /** @param request Current request. @param result Complete evaluated snapshot. */
+  readonly snapshot: (
+    request: PointTimelineRequest,
+    result: PointTimelineSnapshot
+  ) => void;
   /** @param request Active request. @param history Finite history. @param time Effective UTC instant. */
   readonly history: (
     request: PointTimelineRequest,
@@ -88,7 +132,10 @@ export interface PointTimelineTarget {
 /** One renderer per display. */
 export interface PointTimelineRenderer extends PointTimelineQueries {
   /** @param request Selection to publish on the bound target. */
-  readonly render: (request: PointTimelineRequest) => void;
+  readonly render: (
+    request: PointTimelineRequest,
+    signal: AbortSignal
+  ) => void | Promise<void>;
   /** @param listener Invalidate the current selection after an observable change.
    * @returns Idempotent removal function. */
   readonly subscribe: (listener: () => void) => () => void;

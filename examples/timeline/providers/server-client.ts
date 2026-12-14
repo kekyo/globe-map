@@ -1,0 +1,84 @@
+// globe-map - A WebGL 3D globe map rendering library
+// Copyright (c) Kouji Matsui (@kekyo@mi.kekyo.net)
+// Under MIT
+// https://github.com/kekyo/globe-map
+
+import Worker from '../server/worker.ts?worker';
+import type {
+  Query,
+  Message,
+  Command,
+  Simulation,
+  Result,
+} from '../protocol.ts';
+import type {
+  PointHistoryRange,
+  PointTimelineRequest,
+  PointTimelineSnapshot,
+} from 'globe-map';
+
+export const createClient = () => {
+  const worker = new Worker();
+  let serial = 0;
+  const calls = new Map<number, (reply: Message) => void>();
+  const simulation: Simulation = { delay: 0, reverse: false, fail: false };
+  const stats = { requests: 0, bytes: 0, received: 0 };
+  const send = (command: Command) => worker.postMessage(command);
+  worker.onmessage = ({ data }: MessageEvent<Message>) => {
+    if ('value' in data) {
+      stats.bytes += new TextEncoder().encode(
+        JSON.stringify(data.value)
+      ).length;
+      if (typeof data.value === 'object' && data.value && 'rows' in data.value)
+        stats.received += data.value.rows.length;
+    }
+    calls.get(data.id)?.(data);
+  };
+  const fail = (error: string) => {
+    for (const [id, reply] of calls) reply({ id, error });
+  };
+  worker.onerror = (event) => fail(event.message);
+  const query = async <T extends Result>(query: Query, signal: AbortSignal) => {
+    signal.throwIfAborted();
+    const id = ++serial;
+    stats.requests++;
+    const cancel = () => {
+      send({ cancel: id });
+      calls.get(id)?.({ id, error: 'Cancelled' });
+    };
+    try {
+      return await new Promise<T>((resolve, reject) => {
+        calls.set(id, (reply) => {
+          if ('error' in reply) reject(new Error(reply.error));
+          else resolve(reply.value as T);
+        });
+        signal.addEventListener('abort', cancel, { once: true });
+        send({ id, query, simulation });
+      });
+    } finally {
+      calls.delete(id);
+      signal.removeEventListener('abort', cancel);
+    }
+  };
+  return {
+    getRange: async (signal: AbortSignal) =>
+      await query<PointHistoryRange | null>({ kind: 'range' }, signal),
+    getLatestTime: async (signal: AbortSignal) =>
+      await query<number | null>({ kind: 'latest' }, signal),
+    getAdjacentRecordTime: async (
+      time: number,
+      direction: 'previous' | 'next',
+      signal: AbortSignal
+    ) =>
+      await query<number | null>({ kind: 'adjacent', time, direction }, signal),
+    read: async (request: PointTimelineRequest, signal: AbortSignal) =>
+      await query<PointTimelineSnapshot>({ kind: 'read', request }, signal),
+    simulation,
+    stats: () => ({ ...stats, pending: calls.size }),
+    release: () => {
+      fail('Worker closed');
+      worker.terminate();
+    },
+  };
+};
+export type DemoServerClient = ReturnType<typeof createClient>;

@@ -4,6 +4,18 @@
   color: #e2ecfa;
   font: 15px system-ui;
 }
+select,
+input[type='number'] {
+  font: inherit;
+  color: #b4efe2;
+  background: #18283d;
+  padding: 7px;
+  border: 1px solid #465e76;
+  border-radius: 6px;
+}
+input[type='number'] {
+  width: 5rem;
+}
 body {
   margin: 0 auto;
   max-width: 1680px;

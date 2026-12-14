@@ -3,7 +3,14 @@
 // Under MIT
 // https://github.com/kekyo/globe-map
 
-import { createGlobeData, type PointTimelineState } from 'globe-map';
+import {
+  createGlobeData,
+  type PointTimelineState,
+  type PointTimelineDisplay,
+  type PointView,
+} from 'globe-map';
+import { createClient } from './providers/server-client.ts';
+import { createDemoTimelineSource } from './providers/demo-source.ts';
 import { attachPointerControls } from 'globe-map/controls';
 import { station, positions, startEnd, interval } from './server/simulator.ts';
 
@@ -39,20 +46,37 @@ export const openScene = async () => {
     id: 'vehicle',
     image: pen.getImageData(0, 0, 24, 24),
   });
-  const budget = data.createPointLiveHistoryBudget(32 * 1024 * 1024);
-  const history = data.createPointLiveHistory(
-    { clock: 'event', retentionMs: 180000 },
-    budget
+  const client = createClient();
+  const remote = data.createPointTimelineProvider(
+    createDemoTimelineSource(client)
   );
-  const observe = (t: number) =>
-    history.accept({
-      receivedUtcTimeMs: t,
-      eventUtcTimeMs: t,
-      points: positions(t),
-    });
-  for (let t = 0; t <= startEnd; t += interval) observe(t);
-  let end = startEnd;
-  const timer = window.setInterval(() => observe((end += interval)), interval);
+  const record = () => {
+    const budget = data.createPointLiveHistoryBudget(32 * 1024 * 1024);
+    const history = data.createPointLiveHistory(
+      { clock: 'event', retentionMs: 180000 },
+      budget
+    );
+    const observe = (t: number) =>
+      history.accept({
+        receivedUtcTimeMs: t,
+        eventUtcTimeMs: t,
+        points: positions(t),
+      });
+    for (let t = 0; t <= startEnd; t += interval) observe(t);
+    let end = startEnd;
+    const timer = window.setInterval(
+      () => observe((end += interval)),
+      interval
+    );
+    return {
+      history,
+      release: () => {
+        clearInterval(timer);
+        history.release();
+        budget.release();
+      },
+    };
+  };
   const open = async (id: string) => {
     const canvas = document.querySelector<HTMLCanvasElement>('#' + id)!;
     const map = await data.createGlobeMap(canvas, {
@@ -78,13 +102,18 @@ export const openScene = async () => {
         ' · ' +
         state.count;
     };
-    const display = view.createTimelineDisplay(history, {
-      interpolation: { maxGapMs: 2000 },
-    });
-    display.subscribe(show);
+    let display: PointTimelineDisplay;
     return {
       map,
-      display,
+      get display() {
+        return display;
+      },
+      bind: (input: Parameters<PointView['createTimelineDisplay']>[0]) => {
+        display = view.createTimelineDisplay(input, {
+          interpolation: { maxGapMs: 2000 },
+        });
+        display.subscribe(show);
+      },
       release: () => {
         controls.release();
         map.release();
@@ -93,15 +122,28 @@ export const openScene = async () => {
   };
   const latest = await open('latest'),
     past = await open('past');
-  latest.display.followLatest();
-  past.display.seek(0);
+  let local: ReturnType<typeof record> | undefined;
+  const select = (mode: string, time: number) => {
+    const next = mode === 'memory' ? record() : undefined;
+    const input = next?.history ?? remote;
+    latest.bind(input);
+    past.bind(input);
+    local?.release();
+    local = next;
+    latest.display.followLatest();
+    past.display.seek(time);
+  };
+  select('memory', 0);
   return {
     latest,
+    select,
+    client,
     past,
     release: () => {
-      clearInterval(timer);
       past.release();
       latest.release();
+      local?.release();
+      client.release();
       data.release();
     },
   };

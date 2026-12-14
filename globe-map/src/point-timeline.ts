@@ -26,6 +26,7 @@ import type { RecordTimeFactory } from './record-time-types.ts';
 import { pointHistoryHandle } from './point-history.ts';
 import { pointLiveHistoryTimeOwner } from './point-live-history.ts';
 import { nativeTimeline } from './point-timeline-native.ts';
+import { validateProvider, snapshotRows } from './point-timeline-source.ts';
 
 type Playback = Pick<
   PointView,
@@ -52,6 +53,8 @@ const bind = (
   let selected: PointTimelineDisplay['getSelected'] = () => undefined;
   const listeners = new Set<(state: PointTimelineState) => void>();
   let current: PointTimelineRequest | undefined;
+  let controller = new AbortController();
+  let pending = false;
   const active = () => {
     if (closed) throw new Error('Timeline display is closed.');
   };
@@ -74,6 +77,7 @@ const bind = (
     read: typeof selected
   ) => {
     valid(request);
+    pending = false;
     selected = read;
     state = Object.freeze({
       status: result.status,
@@ -116,6 +120,29 @@ const bind = (
     ...(options.heightPolicy ? { heightPolicy: options.heightPolicy } : {}),
   };
   const renderer = provider.createDisplay({
+    snapshot: (request, input) => {
+      valid(request);
+      const rows = snapshotRows(request, input);
+      const projection = (live ??= view.createLiveProjection());
+      const prepared = projection.prepare(rows.changes, projectionOptions);
+      try {
+        const result = prepared.apply('replace');
+        // Raw arrays cannot use commitSelected. Publish the parallel detail
+        // index only once the entire drawing snapshot has been accepted.
+        commit(
+          request,
+          input.utcTimeMs,
+          {
+            ...result,
+            status: input.status,
+            expiredCount: input.expiredCount ?? 0,
+          },
+          rows.read
+        );
+      } finally {
+        prepared.release();
+      }
+    },
     history: (request, history, time) => {
       valid(request);
       const display = (finite ??= view.createHistoryDisplay());
@@ -141,6 +168,23 @@ const bind = (
       );
     },
   });
+  const settle = async (request: PointTimelineRequest, work: Promise<void>) => {
+    try {
+      await work;
+      if (current === request && pending)
+        throw new Error('Provider did not publish a result.');
+    } catch (error) {
+      if (closed || current !== request) return;
+      pending = false;
+      state = Object.freeze({
+        ...state,
+        status: 'error',
+        error: error instanceof Error ? error : new Error(String(error)),
+        changed: false,
+      });
+      notify();
+    }
+  };
   const select = (time: number | null) => {
     active();
     if (
@@ -149,8 +193,31 @@ const bind = (
     )
       throw new RangeError('Invalid timeline time.');
     const request = { time, options };
+    const previous = pending ? controller : undefined;
     current = request;
-    renderer.render(request);
+    if (previous) {
+      controller = new AbortController();
+      pending = false;
+      previous.abort();
+      if (current !== request || closed) return state;
+    }
+    const work = renderer.render(request, controller.signal);
+    if (work) {
+      if (!closed && current === request) {
+        pending = true;
+        state = Object.freeze({
+          ...state,
+          requestedTime: time,
+          status: 'pending',
+          changed: false,
+          pinned: false,
+          stale: false,
+          error: undefined,
+        });
+      }
+      void settle(request, work);
+      if (!closed && current === request) notify();
+    }
     return state;
   };
   const refresh = () => {
@@ -192,6 +259,8 @@ const bind = (
     },
     pin: () => {
       active();
+      if (pending)
+        throw new Error('Wait for a confirmed selection before pinning.');
       state = Object.freeze({ ...state, pinned: true });
       notify();
     },
@@ -204,6 +273,7 @@ const bind = (
       closed = true;
       listeners.clear();
       completeDisposal([
+        () => controller.abort(),
         off,
         renderer.release,
         () => finite?.release(),
@@ -235,11 +305,16 @@ export const timelineView = (
     options = {}
   ) => {
     if (disposed) throw new Error('Point view is closed.');
-    if ('selectLatest' in input)
+    if ('createDisplay' in input) validateProvider(input, times);
+    else if ('selectLatest' in input)
       pointLiveHistoryTimeOwner(core, heights, input);
     else pointHistoryHandle(core, heights, input);
     close();
-    display = bind(nativeTimeline(input, times), view, options);
+    display = bind(
+      'createDisplay' in input ? input : nativeTimeline(input, times),
+      view,
+      options
+    );
     return display;
   };
   return {

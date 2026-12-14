@@ -20,6 +20,9 @@ export type {
   PointTimelineRow,
   PointTimelineState,
   PointTimelineQueries,
+  PointTimelineSource,
+  PointTimelineSnapshot,
+  PointTimelineRequest,
 } from './point-timeline-types.ts';
 export type { LinkedIconImage, LinkedIconUpdate } from './icon-types.ts';
 export type { LineLabel, LineLabelPath, LabelLayout } from './icon-types.ts';

@@ -17,6 +17,8 @@ import { createPointSourceState } from './point-source.ts';
 import { createPublication } from './publication.ts';
 import { createRasterSourceData } from './raster-source.ts';
 import { createRecordTimeFactory } from './record-time-query.ts';
+import { adaptTimeline } from './point-timeline-source.ts';
+import type { PointTimelineSource } from './point-timeline-types.ts';
 import type { AddSource, GlobeSource, SourceOptions } from './types.ts';
 
 /** A registered dataset resource. Each view borrows its public identity. */
@@ -246,6 +248,10 @@ export const createGlobeDataState = (
       isDisposed: () => disposed,
       groundData,
       createTimeline,
+      createPointTimelineProvider: (source: PointTimelineSource) => {
+        active();
+        return adaptTimeline(recordTimes, source);
+      },
       tick,
       clock,
       publication,

@@ -381,6 +381,11 @@ export interface GlobeData
   extends PointLiveHistoryFactory, RecordTimeFactory, Disposable {
   /** Height jobs and samples in the dataset's heap. External samples retain their own lifetime. */
   readonly heightGrids: HeightGridFactory;
+  /** Adapt an independent data source without exposing the native runtime.
+   * @param source External observations and time index. @returns Dataset-scoped provider. */
+  readonly createPointTimelineProvider: (
+    source: import('./point-timeline-types.ts').PointTimelineSource
+  ) => import('./point-timeline-types.ts').PointTimelineProvider;
   /** @param terrain Decoded ground, grid hierarchy or prepared XYZ tiles.
    * @returns Immutable registered terrain. Samples survive disposal of the input and are shared by all selecting views. */
   readonly registerTerrain: (
@@ -1195,7 +1200,9 @@ export interface PointView extends Pick<
    * @returns Display closed on replacement, followSource or view disposal. */
   readonly createTimelineDisplay: (
     input:
-      PointHistory | import('./point-live-history-types.ts').PointLiveHistory,
+      | PointHistory
+      | import('./point-live-history-types.ts').PointLiveHistory
+      | import('./point-timeline-types.ts').PointTimelineProvider,
     options?: import('./point-history-types.ts').PointHistorySeekOptions
   ) => import('./point-timeline-types.ts').PointTimelineDisplay;
   /** Creates a view-owned display for finite histories in this view.

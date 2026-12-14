@@ -16,7 +16,15 @@ document.getElementById('brand')!.textContent = 'globe-map ' + version;
 const Panel = () => {
   const [time, setTime] = useState(0),
     [playing, play] = useState(false);
+  const [mode, setMode] = useState('memory'),
+    [stats, setStats] = useState(scene.client.stats),
+    [error, setError] = useState('');
   const { display } = scene.past;
+  const simulation = scene.client.simulation;
+  useEffect(() => {
+    const timer = setInterval(() => setStats(scene.client.stats()), 250);
+    return () => clearInterval(timer);
+  }, []);
   const seek = (value: number) => {
     setTime(value);
     display.seek(value);
@@ -29,22 +37,45 @@ const Panel = () => {
     const next = (now: number) => {
       start ??= now;
       const target = Math.min(startEnd, initial + Math.round(now - start));
-      seek(target);
-      if (target >= startEnd) play(false);
+      if (display.getState().status === 'error') {
+        play(false);
+        return;
+      }
+      if (display.getState().status !== 'pending') seek(target);
+      if (target >= startEnd && display.getState().requestedTime === target)
+        play(false);
       else frame = requestAnimationFrame(next);
     };
     frame = requestAnimationFrame(next);
     return () => cancelAnimationFrame(frame);
-  }, [playing]);
+  }, [playing, display]);
   const step = async (direction: 'next' | 'previous') => {
     play(false);
-    const next = await display.getAdjacentRecordTime(time, direction);
-    if (next !== null) seek(next);
+    try {
+      setError('');
+      const next = await display.getAdjacentRecordTime(time, direction);
+      if (next !== null && scene.past.display === display) seek(next);
+    } catch (reason) {
+      if (scene.past.display === display) setError(String(reason));
+    }
   };
   return (
     <>
       <div className="transport">
-        <span>In-memory</span>
+        <select
+          aria-label="Provider"
+          id="provider"
+          value={mode}
+          onChange={(e) => {
+            play(false);
+            setError('');
+            scene.select(e.target.value, time);
+            setMode(e.target.value);
+          }}
+        >
+          <option value="memory">In-memory</option>
+          <option value="snapshot">External / Snapshot</option>
+        </select>
         <Button id="previous" onClick={async () => await step('previous')}>
           Previous
         </Button>
@@ -68,6 +99,51 @@ const Panel = () => {
         />
         <output>{(time / 1000).toFixed(2)} s</output>
       </div>
+      {mode !== 'memory' && (
+        <div className="transport">
+          <label>
+            Delay (ms){' '}
+            <input
+              type="number"
+              min={0}
+              max={10000}
+              defaultValue={simulation.delay}
+              onChange={(e) => (simulation.delay = Number(e.target.value))}
+            />
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              defaultChecked={simulation.reverse}
+              onChange={(e) => (simulation.reverse = e.target.checked)}
+            />
+            Reorder
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              id="fail"
+              defaultChecked={simulation.fail}
+              onChange={(e) => (simulation.fail = e.target.checked)}
+            />
+            Fail reads
+          </label>
+          <Button
+            id="refresh"
+            onClick={() => {
+              scene.latest.display.refresh();
+              display.refresh();
+            }}
+          >
+            Refresh
+          </Button>
+          <output>
+            {stats.requests} requests · {stats.pending} pending ·{' '}
+            {stats.received} points · {stats.bytes} B (JSON)
+          </output>
+          <span role="alert">{error || display.getState().error?.message}</span>
+        </div>
+      )}
     </>
   );
 };
