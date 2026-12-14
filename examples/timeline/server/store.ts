@@ -12,7 +12,15 @@ import type {
 } from 'globe-map';
 import type { Query, Result, Mutation } from '../protocol.ts';
 import { covers, intersects } from './subscriptions.ts';
-import { positions, interval, startEnd, dayStart } from './simulator.ts';
+import {
+  positions,
+  interval,
+  startEnd,
+  dayStart,
+  scheduledTime,
+  firstUpdate,
+  lateTime,
+} from './simulator.ts';
 
 export const createStore = () => {
   // The regular archive is procedural. Only late/corrected observations occupy storage.
@@ -21,17 +29,12 @@ export const createStore = () => {
   let end = startEnd;
   const adjacent = (time: number, direction: 'previous' | 'next') => {
     const next = direction === 'next';
-    let t = next
-      ? (Math.floor(time / interval) + 1) * interval
-      : (Math.ceil(time / interval) - 1) * interval;
-    if (t > 0 && t < 10000)
-      t = next
-        ? t <= 5000 && edits.has(5000)
-          ? 5000
-          : 10000
-        : t >= 5000 && edits.has(5000)
-          ? 5000
-          : 0;
+    let t = scheduledTime(time, direction);
+    if (
+      edits.has(lateTime) &&
+      (next ? time < lateTime && t > lateTime : time > lateTime && t < lateTime)
+    )
+      t = lateTime;
     if (next) t = Math.max(t, dayStart);
     else t = Math.min(t, end);
     return t < dayStart || t > end ? null : t;
@@ -190,7 +193,7 @@ export const createStore = () => {
       };
     }
     const tick = mutation === 'tick';
-    const time = tick ? latest + interval : 5000;
+    const time = tick ? latest + interval : lateTime;
     const before = edits.get(time) ?? [];
     if (tick) end = time;
     else if (mutation === 'delete') edits.delete(time);
@@ -203,7 +206,7 @@ export const createStore = () => {
     revision++;
     updates += Math.max(before.length, after.length);
     const left = at(tick ? latest : 0);
-    const right = at(tick ? time : 10000);
+    const right = at(tick ? time : firstUpdate);
     // Both the previous and replacement paths matter when a historical sample changes.
     const paths = left.flatMap((p, i) =>
       tick
@@ -215,7 +218,7 @@ export const createStore = () => {
     return {
       latest: tick,
       start: tick ? latest : 0,
-      end: tick ? time : 10000,
+      end: tick ? time : firstUpdate,
       paths,
     };
   };

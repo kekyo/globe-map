@@ -21,6 +21,7 @@ import {
   flightId,
   positions,
   startEnd,
+  scheduledTime,
   interval,
 } from './server/simulator.ts';
 
@@ -77,7 +78,7 @@ export const openScene = async () => {
         eventUtcTimeMs: t,
         points: positions(t),
       });
-    for (let t = 0; t <= startEnd; t += interval) observe(t);
+    for (let t = 0; t <= startEnd; t = scheduledTime(t, 'next')) observe(t);
     let end = startEnd;
     const timer = window.setInterval(
       () => observe((end += interval)),

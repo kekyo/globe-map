@@ -7,6 +7,21 @@ export const station = { lng: 136.88515351281148, lat: 35.170400346340735 };
 export const interval = 1000;
 export const dayStart = -86400000;
 export const startEnd = 60000;
+export const firstUpdate = 10000,
+  lateTime = 5000;
+
+// Both writers start with the same observations around the late sample.
+export const scheduledTime = (time: number, direction: 'previous' | 'next') => {
+  const next = direction === 'next';
+  const candidate = next
+    ? (Math.floor(time / interval) + 1) * interval
+    : (Math.ceil(time / interval) - 1) * interval;
+  return candidate > 0 && candidate < firstUpdate
+    ? next
+      ? firstUpdate
+      : 0
+    : candidate;
+};
 
 export const cities = [
   { lng: 139.76, lat: 35.68 },

@@ -71,6 +71,11 @@ it('plays the selected map without moving the other playhead', async () => {
   await call('browser_wait_for', { text: 'Previous' });
   const read = async () => await page.locator('#past-time').textContent();
   expect(await read()).toContain('00:00:00');
+  // Both backends start with the same missing observation at five seconds.
+  await call('browser_click', { target: '#next' });
+  expect(await read()).toContain('00:00:10');
+  await call('browser_click', { target: '#previous' });
+  expect(await read()).toContain('00:00:00');
   await call('browser_click', { target: '#play' });
   await expect.poll(read).toMatch(/^00:00:(?!00)\d+ · ready/);
   await call('browser_click', { target: '#play' });
