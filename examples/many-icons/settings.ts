@@ -1,3 +1,8 @@
+// globe-map - A WebGL 3D globe map rendering library
+// Copyright (c) Kouji Matsui (@kekyo@mi.kekyo.net)
+// Under MIT
+// https://github.com/kekyo/globe-map
+
 import type {
   IconMode,
   InterpolationEasing,

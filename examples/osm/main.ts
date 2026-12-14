@@ -85,6 +85,7 @@ const renderCredits = (
       const link = document.createElement('a');
       link.href = url;
       link.textContent = text;
+      link.target = '_blank';
       target.append(link);
     } else target.append(text);
   }

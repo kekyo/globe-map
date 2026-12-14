@@ -27,6 +27,8 @@ You can also display an OpenStreetMap basemap directly.
 
 globe-map supports common geographic information system (GIS) tasks such as placing icons at feature locations and drawing roads and buildings. You can also record changes on a timeline and revisit the map as it appeared at an earlier time.
 
+[**Here is the live demo pages**](https://kekyo.github.io/globe-map/)
+
 Many mapping libraries use an immutable API. globe-map uses an imperative API so you can update individual features quickly. You can change coordinates, adjust properties such as color, and interpolate between values for smooth animations with little overhead.
 
 ### Features
