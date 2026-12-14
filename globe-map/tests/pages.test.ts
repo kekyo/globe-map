@@ -16,7 +16,7 @@ import { expect, it, onTestFinished } from 'vitest';
 // The release workflow supplies the assembled site, including its directory layout.
 const site = process.env.PAGES_SITE;
 it.runIf(site)(
-  'opens both demos from the gallery at the release version',
+  'opens all demos from the gallery at the release version',
   async () => {
     const vite = await preview({
       configFile: false,
@@ -57,6 +57,7 @@ it.runIf(site)(
     for (const [path, title] of [
       ['osm', 'OpenStreetMap'],
       ['many-icons', 'Many icons'],
+      ['timeline', 'Timeline'],
     ]) {
       await call('browser_navigate', { url });
       await call('browser_click', { target: `a[href="./${path}/"]` });

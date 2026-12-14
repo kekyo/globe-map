@@ -12,7 +12,8 @@
   "workspaces": [
     "globe-map",
     "examples/osm",
-    "examples/many-icons"
+    "examples/many-icons",
+    "examples/timeline"
   ],
   "scripts": {
     "dependencies": "reskill",

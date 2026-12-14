@@ -158,7 +158,7 @@ export const createPointView = (
     }
     return current.display;
   };
-  const view: PointView = {
+  const view: Omit<PointView, 'createTimelineDisplay'> = {
     getPoint: (id) => {
       active();
       return current.store.get(id);
