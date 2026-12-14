@@ -1,15 +1,18 @@
 # globe-map
 
-A JavaScript library for displaying a 3D globe in the browser
+A WebGL 3D globe map rendering library
 
 ![globe-map](./images/globe-map-128.png)
 
-[![Project Status: WIP](https://www.repostatus.org/badges/latest/wip.svg)](https://www.repostatus.org/#wip)
+[![Project Status: WIP – Initial development is in progress, but there has not yet been a stable, usable release suitable for the public.](https://www.repostatus.org/badges/latest/wip.svg)](https://www.repostatus.org/#wip)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
 ---
 
-[日本語はこちら](./README_ja.md)
+[(For Japanese language/日本語はこちら)](./README_ja.md)
+
+> Please note that this English version of the document was machine-translated and then partially edited, so it may contain inaccuracies.
+> We welcome pull requests to correct any errors in the text.
 
 ## What is globe-map?
 
@@ -29,12 +32,14 @@ You can also display an OpenStreetMap basemap directly.
 
 globe-map supports common geographic information system (GIS) tasks such as placing icons at feature locations and drawing roads and buildings. You can also record changes on a timeline and revisit the map as it appeared at an earlier time.
 
+> [Here is the live demo pages](https://kekyo.github.io/globe-map/)
+
 Many mapping libraries use an immutable API. globe-map uses an imperative API so you can update individual features quickly. You can change coordinates, adjust properties such as color, and interpolate between values for smooth animations with little overhead.
 
 ### Features
 
-- Run globe-map in modern browsers such as Chromium and Firefox using JavaScript, WebGL2, and WebAssembly.
-- Install the npm package with TypeScript declarations and add a working map viewer to your app in a few lines of code.
+- Runs in modern browsers such as Chromium and Firefox using JavaScript, WebGL2, and WebAssembly.
+- Ships as an npm package with TypeScript declarations. A few lines of code give your web app a working map viewer.
 - Draw the ground, roads, and buildings in separate layers and adjust their order and opacity.
 - Use elevation data to show terrain relief, draw buildings in 3D based on their height, and get the ID of a building when you click it.
 - Make icons face the screen or lie along the surface. Place text along roads and shipping routes.
@@ -144,22 +149,16 @@ window.addEventListener('pagehide', (event) => {
 
 For step-by-step instructions, see the [tutorial](./docs/en/tutorial.md).
 
----
-
-## Orient moving icons and attach labels
-
-To point an arrow along its course, set the icon layer's `style.rotationAlignment` to `'map'` and supply a clockwise bearing from geographic north as `rotation`. For example, `45` points northeast. In `billboard-perspective` mode, the arrow points northeast as it appears in the current view, even when you tilt the camera. The default alignment, `'image'`, rotates the image relative to its orientation in the selected display mode.
-
-To attach a label to a parent image, set the label's `mode` to `'parent-image'` in `setLinkedImages()`. The label lies in the same plane and turns with the parent. Its `distance` uses the parent's units. Both `bearing` (where to place the label) and `rotation` (which way the label faces) are measured clockwise from the top of the parent image.
-
 ## Try the demos
 
 Open the [demo gallery](https://kekyo.github.io/globe-map/) to try both examples in your browser. The heading on each control panel shows the version of globe-map in use.
 
 - [OpenStreetMap](https://kekyo.github.io/globe-map/osm/) lets you navigate the globe and choose a mountain to explore its terrain.
-- [Many icons](https://kekyo.github.io/globe-map/many-icons/) lets you animate anywhere from 1 to 100,000 arrows around Nagoya Station. Switch basemaps, compare coordinate update methods, draw leader lines, and follow a moving arrow. [Controls and measurements (in Japanese)](./examples/many-icons/README_ja.md)
+- [Many icons](https://kekyo.github.io/globe-map/many-icons/) lets you move between 1 and 100,000 arrows around Nagoya Station. Switch basemaps, compare coordinate update methods, draw leader lines, and follow a moving arrow. [Controls and measurements (in Japanese)](./examples/many-icons/README_ja.md)
 
 To run the demos locally, run `npm ci` and then `npm run build` at the repository root. Start OpenStreetMap with `npm run dev` or Many icons with `npm run dev --workspace=examples/many-icons`.
+
+---
 
 ## Documentation
 
@@ -183,4 +182,4 @@ globe-map builds on [maplibre-gl-layers](https://github.com/kekyo/maplibre-gl-la
 
 ## License
 
-Released under the MIT License.
+Under MIT.

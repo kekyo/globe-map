@@ -34,6 +34,8 @@ globe-map を使うと、HTML+JavaScriptでアプリの画面に地球儀を簡�
 globe-map は、地物位置にアイコンを配置したり、道路や建物を描画したりと、GISで想定される様々な表現を手軽に実現できます。
 加えて、globe-map はタイムライン管理を行うこともでき、過去に遡って地図を再現させることもできます。
 
+> [このページで、ライブデモを確認できます](https://kekyo.github.io/globe-map/)
+
 一般的に、地図描画ライブラリが「イミュータブル」なAPIを採用するのに対し、 globe-map のAPIは「命令的」です。
 これは、描画要素を高速に変更できるようにするためです。
 例えば、座標を変更したり、色などの表示属性を変更したり、アニメーション補間を簡単に実装できて、高速であり低コストです。
@@ -153,14 +155,6 @@ window.addEventListener('pagehide', (event) => {
 
 より詳しい手順は、[チュートリアル](./docs/ja/tutorial.md) で紹介します。
 
----
-
-## 移動するアイコンの向きとラベル
-
-矢印を進行方向に向けるには、アイコンレイヤーの `style.rotationAlignment` に `'map'` を指定し、`rotation` に北を 0 度とする時計回りの方位を渡します。たとえば `45` は北東です。`billboard-perspective` では地図を傾けても、矢印は画面に映る北東の方向を指します。既定値の `'image'` では、選んだ表示モードでの画像の向きを基準に回転します。
-
-ラベルを親画像に固定するには、`setLinkedImages()` でラベルの `mode` に `'parent-image'` を指定します。ラベルは親と同じ面に描かれ、親の回転に合わせて動きます。`distance` の単位は親画像と同じです。ラベルを置く方向は `bearing`、ラベル自身の向きは `rotation` で指定し、いずれも親画像の上方向を 0 度として時計回りに測ります。
-
 ## デモを試す
 
 [デモ一覧](https://kekyo.github.io/globe-map/) から二つのデモをブラウザで試せます。どちらも操作パネルの見出しに globe-map のバージョンが表示されます。
@@ -169,6 +163,8 @@ window.addEventListener('pagehide', (event) => {
 - [Many icons](https://kekyo.github.io/globe-map/many-icons/) では名古屋駅周辺で1〜10万件の矢印を動かせます。背景地図、座標の更新方式、引き出し線、カメラの追従を切り替えられます。[デモの操作と計測](./examples/many-icons/README_ja.md)
 
 手元で試す場合は、リポジトリのルートで `npm ci` と `npm run build` を順に実行します。OpenStreetMap は `npm run dev`、Many icons は `npm run dev --workspace=examples/many-icons` で起動できます。
+
+---
 
 ## ドキュメント
 
