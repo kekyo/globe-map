@@ -1,0 +1,92 @@
+:root {
+  color-scheme: dark;
+  background: #0a111c;
+  color: #e2ecfa;
+  font: 15px system-ui;
+}
+body {
+  margin: 0 auto;
+  max-width: 1680px;
+  padding: 0 1.6vw;
+}
+header,
+footer,
+.transport {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+  padding: 1rem 0;
+}
+header span,
+footer a {
+  margin-left: auto;
+}
+a {
+  color: #74e1ce;
+  text-decoration: none;
+}
+h1 {
+  margin: 0;
+  font-size: 1.3rem;
+}
+main {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+section {
+  height: clamp(300px, 58vh, 820px);
+  position: relative;
+  min-width: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid #253748;
+  background: #121c2a;
+}
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+.legend {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  background: #0a111ce8;
+  padding: 8px 12px;
+  border-radius: 6px;
+  pointer-events: none;
+}
+output {
+  font:
+    14px ui-monospace,
+    monospace;
+  color: #a8f6e6;
+}
+.transport input[type='range'] {
+  flex: 1;
+  min-width: 160px;
+  accent-color: #71e7d2;
+}
+.transport .MuiButton-text {
+  color: #acdbff;
+}
+footer,
+header span {
+  font-size: 0.85rem;
+  color: #9fb5d3;
+}
+@media (max-width: 700px) {
+  main {
+    grid-template-columns: 1fr;
+  }
+  section {
+    height: 30vh;
+    min-height: 170px;
+  }
+  .transport {
+    gap: 4px;
+  }
+}

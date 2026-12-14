@@ -15,6 +15,12 @@ export const createGlobeData = async (
 ): Promise<GlobeData> =>
   (await createGlobeDataRuntime(options, undefined)).data;
 export type { GlobeData, GlobeDataOptions, GlobeDataEvents } from './types.ts';
+export type {
+  PointTimelineDisplay,
+  PointTimelineRow,
+  PointTimelineState,
+  PointTimelineQueries,
+} from './point-timeline-types.ts';
 export type { LinkedIconImage, LinkedIconUpdate } from './icon-types.ts';
 export type { LineLabel, LineLabelPath, LabelLayout } from './icon-types.ts';
 export type { MvtViewFeatures } from './mvt-types.ts';

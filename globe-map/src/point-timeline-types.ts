@@ -1,0 +1,129 @@
+// globe-map - A WebGL 3D globe map rendering library
+// Copyright (c) Kouji Matsui (@kekyo@mi.kekyo.net)
+// Under MIT
+// https://github.com/kekyo/globe-map
+
+import type {
+  PointHistory,
+  PointHistoryRange,
+  PointHistorySeekOptions,
+  PointHistorySeekResult,
+  PointHistoryPoint,
+  PointHistorySelection,
+} from './point-history-types.ts';
+import type { PointLiveHistorySelection } from './point-live-history-types.ts';
+import type {
+  PointLiveEvaluation,
+  PointLiveEvaluationRecord,
+} from './point-live-evaluation-types.ts';
+import type { PointId } from './types.ts';
+
+/** Coordinate and provenance of one explicitly requested observation. */
+export interface PointTimelineRow {
+  /** Original height and attributes, independent of drawing policy. */
+  readonly point: PointHistoryPoint;
+  /** History or live provenance, including interpolation endpoints. */
+  readonly record: PointHistorySelection | PointLiveEvaluationRecord;
+}
+
+/** Small publication result. A null requested time means follow the latest observation. */
+export interface PointTimelineState extends Omit<
+  PointHistorySeekResult,
+  'status'
+> {
+  /** Coverage of the last request. */
+  readonly status: PointHistorySeekResult['status'] | 'gap';
+  /** Requested UTC millisecond or null for latest. */
+  readonly requestedTime: number | null;
+  /** UTC millisecond of the confirmed selection. */
+  readonly displayedTime: number | null;
+  /** Whether the application froze the selected values. */
+  readonly pinned: boolean;
+  /** A frozen selection has received changes since confirmation. */
+  readonly stale: boolean;
+}
+
+/** Time index shared by synchronous and remote providers. */
+export interface PointTimelineQueries {
+  /** @returns Retained UTC coverage, or null without timed observations. */
+  readonly getRange: () => PointHistoryRange | null;
+  /** @returns Most recent observation time, independently of retention. */
+  readonly getLatestTime: () => number | null;
+  /** @param time UTC milliseconds. @param direction Strict search direction.
+   * @returns Nearest distinct time or null when exhausted. */
+  readonly getAdjacentRecordTime: (
+    time: number,
+    direction: 'previous' | 'next'
+  ) => number | null;
+}
+
+/** Selection request issued by one display. */
+export interface PointTimelineRequest {
+  /** UTC millisecond or null to follow latest. */
+  readonly time: number | null;
+  /** Immutable presentation policy for this display. */
+  readonly options: PointHistorySeekOptions;
+}
+
+/** View-owned destination. All inputs are borrowed for a single synchronous call. */
+export interface PointTimelineTarget {
+  /** @param request Active request. @param history Finite history. @param time Effective UTC instant. */
+  readonly history: (
+    request: PointTimelineRequest,
+    history: PointHistory,
+    time: number
+  ) => void;
+  /** @param request Active request. @param selection Complete latest selection. */
+  readonly latest: (
+    request: PointTimelineRequest,
+    selection: PointLiveHistorySelection
+  ) => void;
+  /** @param request Active request. @param evaluation Complete historical evaluation. */
+  readonly evaluation: (
+    request: PointTimelineRequest,
+    evaluation: PointLiveEvaluation
+  ) => void;
+}
+
+/** One renderer per display. */
+export interface PointTimelineRenderer extends PointTimelineQueries {
+  /** @param request Selection to publish on the bound target. */
+  readonly render: (request: PointTimelineRequest) => void;
+  /** @param listener Invalidate the current selection after an observable change.
+   * @returns Idempotent removal function. */
+  readonly subscribe: (listener: () => void) => () => void;
+  /** Release private resources, leaving shared history ownership with the caller. */
+  readonly release: () => void;
+}
+
+/** Factory for a view-local renderer. */
+export interface PointTimelineProvider {
+  /** @param target View-owned destination. @returns An independent renderer. */
+  readonly createDisplay: (
+    target: PointTimelineTarget
+  ) => PointTimelineRenderer;
+}
+
+/** History bound to one view. Replacing the display closes its previous binding. */
+export interface PointTimelineDisplay extends PointTimelineQueries, Disposable {
+  /** @param time UTC milliseconds. @returns Immediate selection status. */
+  readonly seek: (time: number) => PointTimelineState;
+  /** @returns Current selection, following subsequent observations. */
+  readonly followLatest: () => PointTimelineState;
+  /** @returns Status after re-evaluating the current request. */
+  readonly refresh: () => PointTimelineState;
+  /** Freeze confirmed values while continuing to observe invalidations. */
+  readonly pin: () => void;
+  /** @returns The most recent result for the selected time or latest mode. */
+  readonly unpin: () => PointTimelineState;
+  /** @returns Current immutable selection state. */
+  readonly getState: () => PointTimelineState;
+  /** @param id Point identity. @returns Confirmed observation or undefined. */
+  readonly getSelected: (id: PointId) => PointTimelineRow | undefined;
+  /** @param listener Called after state changes. @returns Unsubscribe function. */
+  readonly subscribe: (
+    listener: (state: PointTimelineState) => void
+  ) => () => void;
+  /** Close this display without releasing the supplied history. */
+  readonly release: () => void;
+}

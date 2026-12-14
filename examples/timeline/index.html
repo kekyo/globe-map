@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Timeline · globe-map</title>
+  </head>
+  <body>
+    <header>
+      <a id="brand" href="../">globe-map</a>
+      <h1>Timeline</h1>
+      <span>Nagoya / UTC</span>
+    </header>
+    <main>
+      <section>
+        <canvas id="latest" aria-label="Latest observations"></canvas>
+        <div class="legend">Latest <output id="latest-time"></output></div>
+      </section>
+      <section>
+        <canvas id="past" aria-label="Playback"></canvas>
+        <div class="legend">Playback <output id="past-time"></output></div>
+      </section>
+    </main>
+    <div id="controls"></div>
+    <footer>
+      Drag to move · Scroll to zoom
+      <a href="https://www.openstreetmap.org/copyright"
+        >© OpenStreetMap contributors</a
+      >
+    </footer>
+    <script type="module" src="./main.tsx"></script>
+  </body>
+</html>

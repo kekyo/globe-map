@@ -1,0 +1,259 @@
+// globe-map - A WebGL 3D globe map rendering library
+// Copyright (c) Kouji Matsui (@kekyo@mi.kekyo.net)
+// Under MIT
+// https://github.com/kekyo/globe-map
+
+import { completeDisposal, releaseMethods } from './disposal.ts';
+import type { PointView } from './types.ts';
+import type {
+  PointHistoryDisplay,
+  PointHistorySeekOptions,
+  PointHistorySeekResult,
+} from './point-history-types.ts';
+import type {
+  PointLiveProjection,
+  PointLivePreparation,
+} from './point-live-projection-types.ts';
+import type {
+  PointTimelineRequest,
+  PointTimelineProvider,
+  PointTimelineState,
+  PointTimelineDisplay,
+} from './point-timeline-types.ts';
+import type { CoordinateCore } from './core.ts';
+import type { PointHeightContext } from './height-context.ts';
+import type { RecordTimeFactory } from './record-time-types.ts';
+import { pointHistoryHandle } from './point-history.ts';
+import { pointLiveHistoryTimeOwner } from './point-live-history.ts';
+import { nativeTimeline } from './point-timeline-native.ts';
+
+type Playback = Pick<
+  PointView,
+  'createHistoryDisplay' | 'createLiveProjection'
+>;
+const bind = (
+  provider: PointTimelineProvider,
+  view: Playback,
+  options: PointHistorySeekOptions
+): PointTimelineDisplay => {
+  let closed = false;
+  let state: PointTimelineState = Object.freeze({
+    status: 'empty',
+    count: 0,
+    expiredCount: 0,
+    changed: false,
+    requestedTime: null,
+    displayedTime: null,
+    pinned: false,
+    stale: false,
+  });
+  let finite: PointHistoryDisplay | undefined,
+    live: PointLiveProjection | undefined;
+  let selected: PointTimelineDisplay['getSelected'] = () => undefined;
+  const listeners = new Set<(state: PointTimelineState) => void>();
+  let current: PointTimelineRequest | undefined;
+  const active = () => {
+    if (closed) throw new Error('Timeline display is closed.');
+  };
+  const notify = () => {
+    const value = state;
+    for (const listener of listeners)
+      if (!closed && value === state) listener(value);
+    return state;
+  };
+  const valid = (request: PointTimelineRequest) => {
+    if (closed || current !== request)
+      throw new Error('Obsolete timeline request.');
+  };
+  const commit = (
+    request: PointTimelineRequest,
+    time: number | null,
+    result: Omit<PointHistorySeekResult, 'status'> & {
+      status: PointTimelineState['status'];
+    },
+    read: typeof selected
+  ) => {
+    valid(request);
+    selected = read;
+    state = Object.freeze({
+      status: result.status,
+      count: result.count,
+      expiredCount: result.expiredCount,
+      changed: result.changed,
+      requestedTime: request.time,
+      displayedTime: time,
+      pinned: false,
+      stale: false,
+    });
+    notify();
+  };
+  const project = (
+    request: PointTimelineRequest,
+    prepared: PointLivePreparation,
+    info: {
+      status: PointTimelineState['status'];
+      utcTimeMs: number | null;
+      expiredCount: number;
+    }
+  ) => {
+    try {
+      const result = prepared.apply('replace');
+      valid(request);
+      prepared.commitSelected();
+      commit(
+        request,
+        info.utcTimeMs,
+        { ...result, status: info.status, expiredCount: info.expiredCount },
+        live!.getSelected
+      );
+    } finally {
+      prepared.release();
+    }
+  };
+  const projectionOptions = {
+    snapshot: true,
+    interpolation: {},
+    ...(options.heightPolicy ? { heightPolicy: options.heightPolicy } : {}),
+  };
+  const renderer = provider.createDisplay({
+    history: (request, history, time) => {
+      valid(request);
+      const display = (finite ??= view.createHistoryDisplay());
+      const result = display.seek(history, time, options);
+      commit(request, time, result, display.getSelected);
+    },
+    latest: (request, selection) => {
+      valid(request);
+      const projection = (live ??= view.createLiveProjection());
+      project(
+        request,
+        projection.prepareSelection(selection, projectionOptions),
+        selection.getState()
+      );
+    },
+    evaluation: (request, evaluation) => {
+      valid(request);
+      const projection = (live ??= view.createLiveProjection());
+      project(
+        request,
+        projection.prepareEvaluation(evaluation, projectionOptions),
+        evaluation.getState()
+      );
+    },
+  });
+  const select = (time: number | null) => {
+    active();
+    if (
+      time !== null &&
+      (!Number.isInteger(time) || Math.abs(time) > 8640000000000000)
+    )
+      throw new RangeError('Invalid timeline time.');
+    const request = { time, options };
+    current = request;
+    renderer.render(request);
+    return state;
+  };
+  const refresh = () => {
+    active();
+    if (state.pinned) {
+      state = Object.freeze({ ...state, changed: false, stale: true });
+      return notify();
+    }
+    return select(current?.time ?? null);
+  };
+  const off = renderer.subscribe(() => {
+    if (current && !closed) refresh();
+  });
+  return {
+    getRange: () => {
+      active();
+      return renderer.getRange();
+    },
+    getLatestTime: () => {
+      active();
+      return renderer.getLatestTime();
+    },
+    getAdjacentRecordTime: (time, direction) => {
+      active();
+      return renderer.getAdjacentRecordTime(time, direction);
+    },
+    seek: select,
+    followLatest: () => select(null),
+    refresh,
+    getSelected: (id) => {
+      active();
+      return selected(id);
+    },
+    getState: () => state,
+    subscribe: (listener) => {
+      active();
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    pin: () => {
+      active();
+      state = Object.freeze({ ...state, pinned: true });
+      notify();
+    },
+    unpin: () => {
+      active();
+      return select(state.requestedTime);
+    },
+    ...releaseMethods(() => {
+      if (closed) return;
+      closed = true;
+      listeners.clear();
+      completeDisposal([
+        off,
+        renderer.release,
+        () => finite?.release(),
+        () => live?.release(),
+      ]);
+    }),
+  };
+};
+
+/** Bind a single provider to the view. History ownership remains with the caller.
+ * @param core Destination runtime. @param heights Shared height registry.
+ * @param times Native time lookup. @param view Borrowed drawing operations.
+ * @returns View operations and a finalizer for source removal. */
+export const timelineView = (
+  core: CoordinateCore,
+  heights: PointHeightContext,
+  times: RecordTimeFactory,
+  view: Omit<PointView, 'createTimelineDisplay'>
+) => {
+  let display: PointTimelineDisplay | undefined,
+    disposed = false;
+  const close = () => {
+    const previous = display;
+    display = undefined;
+    previous?.release();
+  };
+  const createTimelineDisplay: PointView['createTimelineDisplay'] = (
+    input,
+    options = {}
+  ) => {
+    if (disposed) throw new Error('Point view is closed.');
+    if ('selectLatest' in input)
+      pointLiveHistoryTimeOwner(core, heights, input);
+    else pointHistoryHandle(core, heights, input);
+    close();
+    display = bind(nativeTimeline(input, times), view, options);
+    return display;
+  };
+  return {
+    view: {
+      ...view,
+      createTimelineDisplay,
+      followSource: () => {
+        close();
+        view.followSource();
+      },
+    },
+    dispose: () => {
+      disposed = true;
+      close();
+    },
+  };
+};

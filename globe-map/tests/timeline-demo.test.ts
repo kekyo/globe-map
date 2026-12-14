@@ -1,0 +1,102 @@
+// globe-map - A WebGL 3D globe map rendering library
+// Copyright (c) Kouji Matsui (@kekyo@mi.kekyo.net)
+// Under MIT
+// https://github.com/kekyo/globe-map
+
+import { it, expect, onTestFinished, vi } from 'vitest';
+import { build, preview } from 'vite';
+import { resolve } from 'node:path';
+import { chromium } from 'playwright';
+import { createConnection } from '@playwright/mcp';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { decodeVideoFrames } from './interpolation-ui-video.ts';
+import sharp from 'sharp';
+
+it('plays the selected map without moving the other playhead', async () => {
+  const dir = resolve('artifacts/timeline');
+  const config = {
+    root: resolve('../examples/timeline'),
+    build: { outDir: resolve(dir, 'site'), emptyOutDir: true },
+  };
+  vi.stubEnv('NODE_ENV', 'production');
+  try {
+    await build(config);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+  const site = await preview({
+    ...config,
+    base: '/timeline/',
+    preview: { host: '127.0.0.1', port: 0 },
+  });
+  onTestFinished(() => site.close());
+  const browser = await chromium.launch({
+    args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+  });
+  onTestFinished(() => browser.close());
+  const size = { width: 1200, height: 800 };
+  const context = await browser.newContext({
+    viewport: size,
+    recordVideo: { dir, size },
+  });
+  const tile = await sharp({
+    create: { width: 256, height: 256, channels: 3, background: '#354968' },
+  })
+    .png()
+    .toBuffer();
+  await context.route('https://tile.openstreetmap.org/**', async (route) => {
+    await route.fulfill({ body: tile, contentType: 'image/png' });
+  });
+  const server = await createConnection(
+    { outputDir: dir },
+    async () => context
+  );
+  onTestFinished(() => server.close());
+  const client = new Client({ name: 'timeline', version: '1' });
+  const [local, remote] = InMemoryTransport.createLinkedPair();
+  await server.connect(remote);
+  await client.connect(local);
+  onTestFinished(() => client.close());
+  const call = async (name: string, args: Record<string, unknown>) => {
+    const result = await client.callTool({ name, arguments: args });
+    if (result.isError) throw Error(JSON.stringify(result.content));
+  };
+  await call('browser_navigate', {
+    url: site.resolvedUrls!.local[0] + '?test=1',
+  });
+  const page = context.pages()[0];
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await call('browser_wait_for', { text: 'In-memory' });
+  const read = async () => await page.locator('#past-time').textContent();
+  expect(await read()).toContain('00:00:00');
+  await call('browser_click', { target: '#play' });
+  await expect.poll(read).toMatch(/^00:00:(?!00)\d+ · ready/);
+  await call('browser_click', { target: '#play' });
+  await call('browser_take_screenshot', { type: 'png' });
+  expect(await page.locator('#latest-time').textContent()).toContain('00:01:');
+  const video = page.video()!;
+  await context.close();
+  // Opposite motions cancel in a centroid. Count marker pixels that move
+  // away from the entire initial footprint, ignoring frames before loading.
+  let first: Set<number> | undefined;
+  let moved = 0;
+  await decodeVideoFrames(
+    await video.path(),
+    'crop=600:540:600:80',
+    600 * 540 * 3,
+    (frame) => {
+      const pixels = new Set<number>();
+      for (let i = 0; i < frame.length; i += 3)
+        if (frame[i] > 173 && frame[i + 1] < 120 && frame[i + 2] > 118) {
+          pixels.add(i);
+        }
+      if (pixels.size < 1000) return;
+      first ??= pixels;
+      moved = Math.max(moved, [...pixels].filter((p) => !first!.has(p)).length);
+    }
+  );
+  expect(moved).toBeGreaterThan(1000);
+  expect(errors).toEqual([]);
+});

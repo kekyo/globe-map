@@ -1190,6 +1190,14 @@ export interface PointView extends Pick<
   PointSourceAccess,
   'getPoint' | 'getPointState' | 'getPointStates' | 'getPointCount'
 > {
+  /** Bind an independent playback selection to this view.
+   * @param input Borrowed history. @param options Interpolation, age and drawing policy.
+   * @returns Display closed on replacement, followSource or view disposal. */
+  readonly createTimelineDisplay: (
+    input:
+      PointHistory | import('./point-live-history-types.ts').PointLiveHistory,
+    options?: import('./point-history-types.ts').PointHistorySeekOptions
+  ) => import('./point-timeline-types.ts').PointTimelineDisplay;
   /** Creates a view-owned display for finite histories in this view.
    * @returns An empty selection; seek replaces the displayed points atomically without reading all points into JavaScript.
    * @remarks Destroying the display releases its selected original observations without clearing displayed points. */

@@ -37,6 +37,7 @@ import { createState } from './state';
 import { createLayerIds } from './layer-ids';
 import { createComposition } from './composition.ts';
 import { createPointView } from './point-view.ts';
+import { timelineView } from './point-timeline.ts';
 import { trackingPosition } from './camera-tracking.ts';
 import type { CameraTrackingTarget, PointSource, PointView } from './types.ts';
 import { createPointSourceState } from './point-source';
@@ -448,8 +449,10 @@ export const createLayerEngine = (
                 }
               )
             : undefined;
-          pointViews.set(
-            points.source,
+          const playback = timelineView(
+            core,
+            heights,
+            recordTimes,
             presentation?.view ?? {
               ...points.source,
               ...points.display,
@@ -457,6 +460,7 @@ export const createLayerEngine = (
               followSource: () => {},
             }
           );
+          pointViews.set(points.source, playback.view);
           binding = {
             ...points,
             ...presentation,
@@ -465,7 +469,10 @@ export const createLayerEngine = (
             getPointStore: () => presentation?.store ?? points.store,
             dispose: () => {
               pointViews.delete(points.source);
-              presentation?.dispose();
+              completeDisposal([
+                playback.dispose,
+                () => presentation?.dispose(),
+              ]);
             },
           };
         } else {
