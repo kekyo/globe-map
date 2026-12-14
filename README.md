@@ -189,6 +189,9 @@ Under MIT.
 
 ## History
 
+- 0.4.0
+  - Fixed the release checks to verify each demo's URL and version even when the gallery opens it in a new tab.
+  - Updated the Timeline demo test to select providers and viewpoints from the dropdown menus using Playwright MCP.
 - 0.3.0
   - Extended the experimental timeline API so apps can use the same controls to replay point movements from memory or a remote server. Apps can subscribe to updates by map area and time range. [Timeline guide](./docs/en/timeline.md)
   - Added a [Timeline demo](./examples/timeline/) that shows live positions and past movements on two maps side by side.
