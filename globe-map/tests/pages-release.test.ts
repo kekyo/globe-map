@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { expect, it, onTestFinished } from 'vitest';
 
-it('publishes version tags on the first-parent history of main, including ordinary commits', () => {
+it('publishes only tags whose commits are reachable from origin/main', () => {
   const cwd = mkdtempSync(join(tmpdir(), 'globe-map-pages-'));
   onTestFinished(() => rmSync(cwd, { recursive: true, force: true }));
   const git = (...args: string[]) => execFileSync('git', args, { cwd });
@@ -23,21 +23,26 @@ it('publishes version tags on the first-parent history of main, including ordina
   git('switch', '-q', 'main');
   git('merge', '--no-ff', '-m', 'Merge topic', 'topic');
   git('commit', '--allow-empty', '-m', 'Update README');
-  git('update-ref', 'refs/remotes/origin/main', 'HEAD');
 
   const output = join(cwd, 'output');
-  const publish = (ref: string, tag: string) => {
-    git('switch', '-q', '--detach', ref);
+  const publish = (commit: string, ref: string) => {
+    git('switch', '-q', '--detach', commit);
     writeFileSync(output, '');
     execFileSync('bash', [resolve('../.github/scripts/pages-release.sh')], {
       cwd,
-      env: { ...process.env, GITHUB_REF_NAME: tag, GITHUB_OUTPUT: output },
+      env: { ...process.env, GITHUB_REF: ref, GITHUB_OUTPUT: output },
     });
-    return readFileSync(output, 'utf8').trim();
+    return readFileSync(output, 'utf8').trim() === 'publish=true';
   };
 
-  expect(publish('main~1', '1.2.3')).toBe('publish=true');
-  expect(publish('topic', '1.2.3')).toBe('');
-  expect(publish('main', '1.2.3-rc.1')).toBe('');
-  expect(publish('main', '1.2.3')).toBe('publish=true');
+  const tag = 'refs/tags/1.2.3';
+  expect(publish('main', tag)).toBe(false);
+  git('update-ref', 'refs/remotes/origin/main', 'main');
+  expect(publish('main', 'refs/heads/main')).toBe(false);
+  expect(publish('main', tag)).toBe(true);
+  expect(publish('main~1', tag)).toBe(true);
+  expect(publish('topic', tag)).toBe(true);
+  expect(publish('main', 'refs/tags/v1.2.3')).toBe(true);
+  git('commit', '--allow-empty', '-m', 'Unmerged change');
+  expect(publish('HEAD', tag)).toBe(false);
 });

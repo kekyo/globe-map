@@ -17,9 +17,8 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Identify a release on main
+      - name: Check whether the pushed tag is on main
         id: release
-        if: github.ref_type == 'tag' && github.event.created
         run: bash .github/scripts/pages-release.sh
 
       - uses: actions/setup-node@v7

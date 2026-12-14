@@ -3,7 +3,9 @@
 // Under MIT
 // https://github.com/kekyo/globe-map
 
+import { execFile } from 'node:child_process';
 import { resolve } from 'node:path';
+import { promisify } from 'node:util';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createConnection } from '@playwright/mcp';
@@ -61,7 +63,13 @@ it.runIf(site)(
       await call('browser_wait_for', { text: '© OpenStreetMap contributors' });
       const page = context.pages()[0];
       expect(page.url()).toBe(`${url}${path}/`);
-      const name = `globe-map ${process.env.GITHUB_REF_NAME} - ${title}`;
+      // A tag such as v1.2.3 is displayed as 1.2.3 by screw-up.
+      const { stdout: version } = await promisify(execFile)(
+        'screw-up',
+        ['format', '--no-wds', '-e', '{version}'],
+        { cwd: resolve('../examples', path) }
+      );
+      const name = `globe-map ${version.trim()} - ${title}`;
       expect(await page.getByRole('link', { name }).isVisible(), name).toBe(
         true
       );

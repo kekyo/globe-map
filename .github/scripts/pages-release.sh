@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Follow main's first parents to include ordinary commits and exclude changes
-# made inside a topic branch, even after that branch has been merged.
-if [[ "$GITHUB_REF_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] &&
-   git rev-list --first-parent origin/main | grep -Fx "$(git rev-parse HEAD)" > /dev/null; then
+# A tag on a topic branch is eligible once its commit is part of main's history.
+if [[ "$GITHUB_REF" == refs/tags/* ]] &&
+   git show-ref --verify --quiet refs/remotes/origin/main &&
+   git merge-base --is-ancestor HEAD origin/main; then
   echo 'publish=true' >> "$GITHUB_OUTPUT"
+else
+  echo 'publish=false' >> "$GITHUB_OUTPUT"
 fi
