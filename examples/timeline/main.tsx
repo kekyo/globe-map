@@ -8,7 +8,7 @@ import { createRoot } from 'react-dom/client';
 import Button from '@mui/material/Button';
 import { version } from './generated/packageMetadata.ts';
 import { openScene } from './scene.ts';
-import { startEnd } from './server/simulator.ts';
+import { station, cities, startEnd } from './server/simulator.ts';
 import './style.css';
 
 const scene = await openScene();
@@ -19,6 +19,13 @@ const Panel = () => {
   const [mode, setMode] = useState('memory'),
     [stats, setStats] = useState(scene.client.stats),
     [error, setError] = useState('');
+  const [show, setShow] = useState(true),
+    [all, setAll] = useState(false),
+    [track, setTrack] = useState(false);
+  useEffect(() => {
+    for (const view of [scene.latest, scene.past])
+      view.setOptions(show, all, track);
+  }, [show, all, track]);
   const { display } = scene.past;
   const simulation = scene.client.simulation;
   useEffect(() => {
@@ -101,6 +108,69 @@ const Panel = () => {
       </div>
       {mode !== 'memory' && (
         <div className="transport">
+          <select
+            aria-label="Playback viewpoint"
+            id="viewpoint"
+            defaultValue="0"
+            onChange={(e) => {
+              const presets = [
+                { ...station, z: 4000 },
+                { ...cities[0], z: 9000 },
+                { ...cities[1], z: 9000 },
+                { ...station, z: 18000000 },
+                { ...cities[3], z: 20000 },
+                { ...cities[4], z: 80000 },
+                { ...station, z: 4000, pitch: 55, bearing: 70 },
+              ];
+              scene.past.map.setView({
+                bearing: 0,
+                pitch: 0,
+                ...presets[Number(e.target.value)],
+              });
+            }}
+          >
+            {[
+              'Nagoya',
+              'Tokyo',
+              'Brazil',
+              'Globe',
+              'Date line',
+              'North pole',
+              'Tilted',
+            ].map((name, i) => (
+              <option key={i} value={i}>
+                {name}
+              </option>
+            ))}
+          </select>
+          <label>
+            <input
+              type="checkbox"
+              checked={show}
+              onChange={(e) => setShow(e.target.checked)}
+            />{' '}
+            Tiles ({scene.latest.tileCount} / {scene.past.tileCount})
+          </label>
+          <label>
+            <input
+              id="world"
+              type="checkbox"
+              checked={all}
+              onChange={(e) => setAll(e.target.checked)}
+            />{' '}
+            All points
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={track}
+              onChange={(e) => setTrack(e.target.checked)}
+            />{' '}
+            Track Brazil
+          </label>
+          <Button onClick={() => scene.client.change('brazil')}>
+            Move in Brazil
+          </Button>
           <label>
             Delay (ms){' '}
             <input

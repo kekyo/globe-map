@@ -3,6 +3,7 @@
 // Under MIT
 // https://github.com/kekyo/globe-map
 
+import { difference } from '../protocol.ts';
 import Worker from '../server/worker.ts?worker';
 import type {
   Query,
@@ -111,8 +112,26 @@ export const createClient = () => {
       if (!offline) send({ subscription, interest });
       return {
         setInterest: (next: TimelineInterest) => {
+          const previous = entry.interest;
           entry.interest = next;
-          if (!offline) send({ subscription, interest: next });
+          if (offline || previous === next) return;
+          const added = difference(next.tiles, previous.tiles),
+            removed = difference(previous.tiles, next.tiles);
+          if (
+            !added.length &&
+            !removed.length &&
+            JSON.stringify(next.trackedIds) ===
+              JSON.stringify(previous.trackedIds) &&
+            JSON.stringify(next.time) === JSON.stringify(previous.time)
+          )
+            return;
+          send({
+            patch: subscription,
+            added,
+            removed,
+            time: next.time,
+            trackedIds: next.trackedIds,
+          });
         },
         release: () => {
           subscriptions.delete(subscription);

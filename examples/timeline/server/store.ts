@@ -9,6 +9,7 @@ import type {
   PointTimelineRequest,
 } from 'globe-map';
 import type { Query, Result, Mutation } from '../protocol.ts';
+import { covers } from './subscriptions.ts';
 import { positions, interval, startEnd } from './simulator.ts';
 
 export const createStore = () => {
@@ -57,14 +58,16 @@ export const createStore = () => {
         time > start &&
         next - start <= (request.options.interpolation?.maxGapMs ?? 0);
       const fraction = blend ? (time - start) / (next! - start) : 0;
+      const selected = blend
+        ? {
+            ...point,
+            lng: point.lng * (1 - fraction) + right!.lng * fraction,
+            lat: point.lat * (1 - fraction) + right!.lat * fraction,
+          }
+        : point;
+      if (!covers(request.interest, selected)) continue;
       rows.push({
-        point: blend
-          ? {
-              ...point,
-              lng: point.lng * (1 - fraction) + right!.lng * fraction,
-              lat: point.lat * (1 - fraction) + right!.lat * fraction,
-            }
-          : point,
+        point: selected,
         record: {
           id: point.id,
           lifetime: 1,
@@ -102,6 +105,20 @@ export const createStore = () => {
     updates = 0;
   const change = (mutation: Mutation) => {
     const latest = times[times.length - 1];
+    if (mutation === 'brazil') {
+      const frame = snapshots.get(latest)!;
+      const old = frame[49];
+      const next = { ...old, lng: old.lng + 0.01 };
+      frame[49] = next;
+      revision++;
+      updates++;
+      return {
+        latest: true,
+        start: latest - interval,
+        end: latest,
+        paths: [[old, next]],
+      };
+    }
     const tick = mutation === 'tick';
     const time = tick ? latest + interval : 5000;
     const before = snapshots.get(time) ?? [];
@@ -116,12 +133,21 @@ export const createStore = () => {
     const after = snapshots.get(time) ?? [];
     revision++;
     updates += Math.max(before.length, after.length);
+    const left = snapshots.get(tick ? latest : 0)!;
+    const right = snapshots.get(tick ? time : 10000)!;
+    // Both the previous and replacement paths matter when a historical sample changes.
+    const paths = left.flatMap((p, i) =>
+      tick
+        ? [[p, right[i]]]
+        : [before, after].map((frame) =>
+            frame[i] ? [p, frame[i], right[i]] : [p, right[i]]
+          )
+    );
     return {
       latest: tick,
       start: tick ? latest : 0,
       end: tick ? time : 10000,
-      before,
-      after,
+      paths,
     };
   };
   return {

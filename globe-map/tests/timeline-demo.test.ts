@@ -86,7 +86,7 @@ it('plays the selected map without moving the other playhead', async () => {
   await expect.poll(read).toContain('error');
   await call('browser_click', { target: '#fail' });
   await call('browser_click', { target: '#refresh' });
-  await expect.poll(read).toContain('ready · 48');
+  await expect.poll(read).toMatch(/ready · (49|50)$/);
   await call('browser_click', { target: '#sample' });
   await expect.poll(read).toContain('00:00:02 · ready');
   await call('browser_click', { target: '#pin' });
@@ -103,12 +103,27 @@ it('plays the selected map without moving the other playhead', async () => {
   await expect.poll(read).toContain('00:00:02 · ready');
   await call('browser_click', { target: '#next' });
   await expect.poll(read).toContain('00:00:10 · ready');
+  const move = async (value: number) =>
+    await call('browser_evaluate', {
+      function: `()=>{const e=document.querySelector('#viewpoint');e.value='${value}';e.dispatchEvent(new Event('change',{bubbles:true}));}`,
+    });
+  await move(1);
+  await expect.poll(read).toMatch(/ready · 2$/);
+  await call('browser_click', { target: '#world' });
+  await expect.poll(read).toContain('ready · 56');
+  await call('browser_click', { target: '#world' });
+  await move(4);
+  await expect.poll(read).toMatch(/ready · 3$/);
+  await move(0);
+  await expect.poll(read).toMatch(/ready · (49|50)$/);
+  await call('browser_take_screenshot', { type: 'png' });
   const video = page.video()!;
   await context.close();
   // Opposite motions cancel in a centroid. Count marker pixels that move
   // away from the entire initial footprint, ignoring frames before loading.
   let first: Set<number> | undefined;
   let moved = 0;
+  let visitedCity = false;
   await decodeVideoFrames(
     await video.path(),
     'crop=600:540:600:80',
@@ -119,11 +134,13 @@ it('plays the selected map without moving the other playhead', async () => {
         if (frame[i] > 173 && frame[i + 1] < 120 && frame[i + 2] > 118) {
           pixels.add(i);
         }
+      if (first && pixels.size >= 60 && pixels.size < 550) visitedCity = true;
       if (pixels.size < 1000) return;
       first ??= pixels;
       moved = Math.max(moved, [...pixels].filter((p) => !first!.has(p)).length);
     }
   );
   expect(moved).toBeGreaterThan(1000);
+  expect(visitedCity).toBe(true);
   expect(errors).toEqual([]);
 });

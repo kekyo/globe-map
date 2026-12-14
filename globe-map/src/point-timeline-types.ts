@@ -196,6 +196,9 @@ export interface PointTimelineDisplay extends PointTimelineQueries, Disposable {
   readonly followLatest: () => PointTimelineState;
   /** @returns Status after re-evaluating the current request. */
   readonly refresh: () => PointTimelineState;
+  /** @param area Complete geographic interest and explicitly tracked identities.
+   * @returns Current state. Re-reads an active selection if the scope changed. */
+  readonly setInterest: (area: TimelineArea) => PointTimelineState;
   /** Freeze confirmed values while continuing to observe invalidations. */
   readonly pin: () => void;
   /** @returns The most recent result for the selected time or latest mode. */

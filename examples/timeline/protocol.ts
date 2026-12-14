@@ -20,8 +20,22 @@ export interface Simulation {
   reverse: boolean;
   fail: boolean;
 }
-export type Mutation = 'tick' | 'late' | 'correct' | 'delete';
+export type Mutation = 'brazil' | 'tick' | 'late' | 'correct' | 'delete';
+export const difference = (
+  tiles: TimelineInterest['tiles'],
+  others: TimelineInterest['tiles']
+) =>
+  tiles.filter(
+    (a) => !others.some((b) => a.z === b.z && a.x === b.x && a.y === b.y)
+  );
 export type Command =
+  | {
+      patch: number;
+      added: TimelineInterest['tiles'];
+      removed: TimelineInterest['tiles'];
+      time: TimelineInterest['time'];
+      trackedIds: TimelineInterest['trackedIds'];
+    }
   | { change: Mutation }
   | { subscription: number; interest: TimelineInterest | null }
   | { id: number; query: Query; simulation: Simulation }

@@ -102,3 +102,13 @@ header span {
     gap: 4px;
   }
 }
+.overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.transport {
+  gap: 0.7rem;
+  padding: 0.4rem 0;
+  font-size: 0.9rem;
+}

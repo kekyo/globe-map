@@ -26,6 +26,7 @@ import type { PointHeightContext } from './height-context.ts';
 import type { RecordTimeFactory } from './record-time-types.ts';
 import { pointHistoryHandle } from './point-history.ts';
 import { pointLiveHistoryTimeOwner } from './point-live-history.ts';
+import { copyArea } from './point-timeline-area.ts';
 import { nativeTimeline } from './point-timeline-native.ts';
 import { validateProvider, snapshotRows } from './point-timeline-source.ts';
 
@@ -57,7 +58,7 @@ const bind = (
   let controller = new AbortController();
   let pending = false;
   let dirty = false;
-  const area: TimelineArea = {
+  let area: TimelineArea = {
     tiles: [
       { z: 0, x: 0, y: 0 },
       { z: 0, x: 1, y: 0 },
@@ -279,6 +280,13 @@ const bind = (
     seek: select,
     followLatest: () => select(null),
     refresh,
+    setInterest: (value) => {
+      active();
+      const next = copyArea(value);
+      if (JSON.stringify(area) === JSON.stringify(next)) return state;
+      area = next;
+      return current ? refresh() : state;
+    },
     getSelected: (id) => {
       active();
       return selected(id);

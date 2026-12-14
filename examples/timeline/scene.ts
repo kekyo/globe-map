@@ -5,6 +5,8 @@
 
 import {
   createGlobeData,
+  getTimelineTiles,
+  type TimelineArea,
   type PointTimelineState,
   type PointTimelineDisplay,
   type PointView,
@@ -12,7 +14,14 @@ import {
 import { createClient } from './providers/server-client.ts';
 import { createDemoTimelineSource } from './providers/demo-source.ts';
 import { attachPointerControls } from 'globe-map/controls';
-import { station, positions, startEnd, interval } from './server/simulator.ts';
+import { drawTiles } from './tiles.ts';
+import {
+  station,
+  flightId,
+  positions,
+  startEnd,
+  interval,
+} from './server/simulator.ts';
 
 export const openScene = async () => {
   const data = await createGlobeData();
@@ -108,8 +117,47 @@ export const openScene = async () => {
           : '');
     };
     let display: PointTimelineDisplay;
+    const overlay = document.createElement('canvas');
+    overlay.className = 'overlay';
+    canvas.after(overlay);
+    let scoped = false,
+      boundaries = true,
+      all = false,
+      track = false,
+      frame = 0;
+    let area: TimelineArea = { tiles: [], trackedIds: [] };
+    const update = () => {
+      frame = 0;
+      const tiles = scoped
+        ? all
+          ? [
+              { z: 0, x: 0, y: 0 },
+              { z: 0, x: 1, y: 0 },
+            ]
+          : getTimelineTiles(map)
+        : [];
+      // Ground visibility does not bound the aircraft at the horizon.
+      area = { tiles, trackedIds: track ? [flightId, 49] : [flightId] };
+      if (scoped) display.setInterest(area);
+      drawTiles(map, overlay, boundaries && !all ? tiles : []);
+    };
+    const refresh = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    const offView = map.on('viewchange', refresh),
+      offIdle = map.on('idle', refresh);
+    const setOptions = (show: boolean, global: boolean, follow: boolean) => {
+      boundaries = show;
+      all = global;
+      track = follow;
+      refresh();
+    };
     return {
       map,
+      setOptions,
+      get tileCount() {
+        return area.tiles.length;
+      },
       get display() {
         return display;
       },
@@ -118,8 +166,15 @@ export const openScene = async () => {
           interpolation: { maxGapMs: 10000 },
         });
         display.subscribe(show);
+        scoped = 'createDisplay' in input;
+        cancelAnimationFrame(frame);
+        update();
       },
       release: () => {
+        offView();
+        offIdle();
+        cancelAnimationFrame(frame);
+        overlay.remove();
         controls.release();
         map.release();
       },
