@@ -184,3 +184,15 @@ globe-map builds on [maplibre-gl-layers](https://github.com/kekyo/maplibre-gl-la
 ## License
 
 Under MIT.
+
+---
+
+## History
+
+- 0.3.0
+  - Extended the experimental timeline API so apps can use the same controls to replay point movements from memory or a remote server. Apps can subscribe to updates by map area and time range. [Timeline guide](./docs/en/timeline.md)
+  - Added a [Timeline demo](./examples/timeline/) that shows live positions and past movements on two maps side by side.
+- 0.2.0
+  - Expanded the README and published the tutorial, API guides, and rendering performance reports in English.
+- 0.1.0
+  - Initial release.
