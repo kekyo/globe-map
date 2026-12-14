@@ -3,7 +3,9 @@
 // Under MIT
 // https://github.com/kekyo/globe-map
 
+import { execFile } from 'node:child_process';
 import { resolve } from 'node:path';
+import { promisify } from 'node:util';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createConnection } from '@playwright/mcp';
@@ -14,7 +16,7 @@ import { expect, it, onTestFinished } from 'vitest';
 // The release workflow supplies the assembled site, including its directory layout.
 const site = process.env.PAGES_SITE;
 it.runIf(site)(
-  'opens both demos from the gallery at the release version',
+  'opens all demos from the gallery at the release version',
   async () => {
     const vite = await preview({
       configFile: false,
@@ -55,13 +57,20 @@ it.runIf(site)(
     for (const [path, title] of [
       ['osm', 'OpenStreetMap'],
       ['many-icons', 'Many icons'],
+      ['timeline', 'Timeline'],
     ]) {
       await call('browser_navigate', { url });
       await call('browser_click', { target: `a[href="./${path}/"]` });
       await call('browser_wait_for', { text: '© OpenStreetMap contributors' });
       const page = context.pages()[0];
       expect(page.url()).toBe(`${url}${path}/`);
-      const name = `globe-map ${process.env.GITHUB_REF_NAME} - ${title}`;
+      // A tag such as v1.2.3 is displayed as 1.2.3 by screw-up.
+      const { stdout: version } = await promisify(execFile)(
+        'screw-up',
+        ['format', '--no-wds', '-e', '{version}'],
+        { cwd: resolve('../examples', path) }
+      );
+      const name = `globe-map ${version.trim()} - ${title}`;
       expect(await page.getByRole('link', { name }).isVisible(), name).toBe(
         true
       );

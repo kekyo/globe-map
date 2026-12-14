@@ -58,8 +58,8 @@ it('zooms and switches between credited raster and Shortbread tiles in the OSM d
   const vectorRequests: string[] = [];
   let station = false;
   // The north-facing reset view looks at this point in front of the camera.
-  const longitude = 136.8815,
-    latitude = 35.17119,
+  const longitude = 136.88515,
+    latitude = 35.16999,
     tiles = 2 ** 14;
   const u = ((longitude + 180) / 360) * tiles;
   const v =

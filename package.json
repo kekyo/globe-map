@@ -12,7 +12,8 @@
   "workspaces": [
     "globe-map",
     "examples/osm",
-    "examples/many-icons"
+    "examples/many-icons",
+    "examples/timeline"
   ],
   "scripts": {
     "dependencies": "reskill",
@@ -26,7 +27,9 @@
   "readme": "README_pack.md",
   "files": [
     "LICENSE",
-    "images/globe-map-128.png"
+    "images/globe-map-128.png",
+    "images/openstreetmap-globe.png",
+    "images/openstreetmap-raster-vector.png"
   ],
   "devDependencies": {
     "resolved-killer": ">=1.1.0"

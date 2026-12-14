@@ -112,6 +112,19 @@ it('observes native history only while recording and keeps live owned bytes sepa
     expect(observed.map.getPointView(source).getPoint('a')).toEqual(expected);
     expect(observed.historyStatistics()).toEqual(before);
     display.release();
+    observed.setRecording(true);
+    const timeline = observed.map
+      .getPointView(source)
+      .createTimelineDisplay(history, {
+        interpolation: { maxGapMs: 1000 },
+      });
+    const playback = observed.measureInput(() =>
+      timeline.seek(500)
+    ).measurement!;
+    expect(playback.operations.gm_state_history.calls).toBe(1);
+    expect(playback.work.historyOutputPoints ?? 0).toBe(0);
+    expect(observed.map.getPointView(source).getPoint('a')).toEqual(expected);
+    timeline.release();
     history.release();
     expect(observed.resources().history).toEqual({
       histories: 0,

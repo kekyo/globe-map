@@ -111,6 +111,14 @@ int gm_history_seal(GmHistory *history);
  * @remarks Append and seal reset the diagnostic before attempting work. The negative
  * operation result still identifies the failing original row or append-batch row. */
 uint32_t gm_history_error(const GmHistory *history);
+/** Configure an unpublished, sealed slice once, before any display evaluates it.
+ * @param history Private slice, owned by the timeline adapter.
+ * @param start First instant with complete membership.
+ * @param end Last instant with complete membership.
+ * @param offsets Lifetimes omitted before each subject's first retained sample, in insertion order.
+ * @param count Number of offsets, or zero to leave all lifetimes unchanged.
+ * @return Nonzero on success. Invalid input leaves the history unchanged. */
+int gm_history_window(GmHistory *history, double start, double end, const uint32_t *offsets, uint32_t count);
 /** @param history Sealed owner.
  * @return Borrowed double[10]: input record count, conflict count, subject count,
  * has finite range, range start/end, has actual latest time, latest time,

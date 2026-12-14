@@ -84,6 +84,7 @@ export const createGlobeDataRuntime = async (
   };
   const data: GlobeData = {
     heightGrids: lease.factory,
+    createPointTimelineProvider: state.createPointTimelineProvider,
     registerTerrain: state.groundData.registerTerrain,
     registerHeightCorrection: state.groundData.registerHeightCorrection,
     createPointHistory: state.histories.createPointHistory,

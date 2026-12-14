@@ -17,16 +17,9 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Identify a release merge on main
+      - name: Check whether the pushed tag is on main
         id: release
-        if: github.ref_type == 'tag' && github.event.created
-        shell: bash
-        run: |
-          # First-parent history excludes merges made inside a topic branch.
-          if [[ "$GITHUB_REF_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] &&
-             git rev-list --first-parent --merges origin/main | grep -Fx "$(git rev-parse HEAD)" > /dev/null; then
-            echo 'publish=true' >> "$GITHUB_OUTPUT"
-          fi
+        run: bash .github/scripts/pages-release.sh
 
       - uses: actions/setup-node@v7
         with:
@@ -43,6 +36,7 @@ jobs:
           cp images/globe-map-128.png images/openstreetmap-globe.png images/many-icons.webp _site/images/
           cp -R examples/osm/dist _site/osm
           cp -R examples/many-icons/dist _site/many-icons
+          cp -R examples/timeline/dist _site/timeline
 
       - name: Check the published paths and version in Chromium
         if: steps.release.outputs.publish == 'true'

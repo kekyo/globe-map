@@ -1,6 +1,6 @@
 # 多数のアイコンを動かすデモ
 
-このデモは、  [maplibre-gl-layers](https://github.com/kekyo/maplibre-gl-layers/) のデモページに似せて実装されています。
+このデモは、 [maplibre-gl-layers](https://github.com/kekyo/maplibre-gl-layers/) のデモページに似せて実装されています。
 事前に評価したことがある方であれば、同じ部分や相違などを比較できます。
 
 特定地域の地図で、1,000件の矢印が毎秒1回受け取る座標に向かって移動します。

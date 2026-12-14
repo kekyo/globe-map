@@ -400,6 +400,24 @@ int gm_history_seal(GmHistory *h) {
     account_history(h); return 0;
 }
 
+int gm_history_window(GmHistory *h, double start, double end, const uint32_t *offsets, uint32_t count) {
+    if (!h || !h->sealed || !timestamp(start) || !timestamp(end) || start > end ||
+        (count && (!offsets || count != h->subject_count))) return 0;
+    for (uint32_t i = 0; i < count; ++i) {
+        const HistorySubject *s = h->subjects + i;
+        if (offsets[i] > UINT32_MAX - s->count || (s->timeless && offsets[i])) return 0;
+    }
+    for (uint32_t i = 0; i < count; ++i) {
+        const HistorySubject *s = h->subjects + i;
+        for (uint32_t j = 0; j < s->count; ++j)
+            h->records[h->order[s->first + j]].lifetime += offsets[i];
+    }
+    // Endpoints needed for interpolation may lie outside the complete range.
+    // Conversely, a held observation may cover the whole slice on its own.
+    h->info[3] = 1; h->info[4] = start; h->info[5] = end;
+    return 1;
+}
+
 const double *gm_history_info(const GmHistory *h) { return h && h->sealed ? h->info : NULL; }
 int gm_history_has_id(const GmHistory *h, const GmHistoryId *id) { return h && h->sealed && valid_id(id) && subject(h, id) != HISTORY_NONE; }
 int gm_history_contains(const GmHistory *h, uint32_t type, double number, const unsigned char *text, uint32_t length) {
