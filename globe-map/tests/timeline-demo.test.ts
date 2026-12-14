@@ -82,8 +82,9 @@ it('plays the selected map without moving the other playhead', async () => {
   await call('browser_take_screenshot', { type: 'png' });
   expect(await page.locator('#latest-time').textContent()).toContain('00:01:');
   const select = async (value: string) =>
-    await call('browser_evaluate', {
-      function: `()=>{const e=document.querySelector('#provider');e.value=${JSON.stringify(value)};e.dispatchEvent(new Event('change',{bubbles:true}));}`,
+    await call('browser_select_option', {
+      target: '#provider',
+      values: [value],
     });
   await select('snapshot');
   await call('browser_click', { target: '#fail' });
@@ -109,8 +110,9 @@ it('plays the selected map without moving the other playhead', async () => {
   await call('browser_click', { target: '#next' });
   await expect.poll(read).toContain('00:00:10 · ready');
   const move = async (value: number) =>
-    await call('browser_evaluate', {
-      function: `()=>{const e=document.querySelector('#viewpoint');e.value='${value}';e.dispatchEvent(new Event('change',{bubbles:true}));}`,
+    await call('browser_select_option', {
+      target: '#viewpoint',
+      values: [String(value)],
     });
   await move(1);
   await expect.poll(read).toMatch(/ready · 2$/);

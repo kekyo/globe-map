@@ -11,7 +11,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createConnection } from '@playwright/mcp';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
-import { expect, it, onTestFinished } from 'vitest';
+import { expect, it, onTestFinished, vi } from 'vitest';
 
 // The release workflow supplies the assembled site, including its directory layout.
 const site = process.env.PAGES_SITE;
@@ -61,9 +61,13 @@ it.runIf(site)(
     ]) {
       await call('browser_navigate', { url });
       await call('browser_click', { target: `a[href="./${path}/"]` });
-      await call('browser_wait_for', { text: '© OpenStreetMap contributors' });
-      const page = context.pages()[0];
-      expect(page.url()).toBe(`${url}${path}/`);
+      // A demo can open in a new tab. The gallery also shows the map credits.
+      const demoUrl = `${url}${path}/`;
+      const page = await vi.waitUntil(
+        () => context.pages().find((tab) => tab.url() === demoUrl),
+        { timeout: 15_000, message: `Opening ${demoUrl}` }
+      );
+      await page.getByText('© OpenStreetMap contributors').waitFor();
       // A tag such as v1.2.3 is displayed as 1.2.3 by screw-up.
       const { stdout: version } = await promisify(execFile)(
         'screw-up',
@@ -71,9 +75,9 @@ it.runIf(site)(
         { cwd: resolve('../examples', path) }
       );
       const name = `globe-map ${version.trim()} - ${title}`;
-      expect(await page.getByRole('link', { name }).isVisible(), name).toBe(
-        true
-      );
+      await page.getByRole('link', { name, exact: true }).waitFor();
+      expect(page.url()).toBe(demoUrl);
+      if (context.pages().length > 1) await page.close();
     }
   }
 );
