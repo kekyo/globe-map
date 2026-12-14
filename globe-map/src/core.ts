@@ -566,6 +566,13 @@ type CoreExports = Readonly<{
   gm_history_append: (owner: number, bytes: number) => number;
   gm_history_seal: (owner: number) => number;
   gm_history_error: (owner: number) => number;
+  gm_history_window: (
+    owner: number,
+    start: number,
+    end: number,
+    offsets: number,
+    count: number
+  ) => number;
   gm_history_info: (owner: number) => number;
   gm_history_contains: (
     owner: number,

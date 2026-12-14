@@ -5,6 +5,7 @@
 
 import type {
   PointHistory,
+  PointHistoryRecord,
   PointHistoryRange,
   PointHistorySeekOptions,
   PointHistorySeekResult,
@@ -103,6 +104,50 @@ export interface PointTimelineSubscription {
   readonly release: () => void;
 }
 
+/** Complete observation interval. Split windows at gaps, clock changes and recording restarts. */
+export interface PointTimelineWindow {
+  /** Discriminator for native evaluation. */
+  readonly kind: 'window';
+  /** Inclusive coverage, possibly narrower than requested. */
+  readonly range: PointHistoryRange;
+  /** Time basis of all records in this interval. */
+  readonly clock: 'event' | 'arrival';
+  /** Recording generation. Notify the subscriber when it changes. */
+  readonly generation: number;
+  /** Include timeless subjects, predecessor samples, deletions and the next interpolation endpoints. */
+  readonly records: readonly PointHistoryRecord[];
+  /** One-based lifetime of the first retained sample for each subject. Omission starts at one. */
+  readonly lifetimes?: readonly {
+    readonly id: PointId;
+    readonly lifetime: number;
+  }[];
+}
+
+/** Per-display policy for prefetch and native retention. */
+export interface PointTimelineProviderOptions {
+  /** Total interval in milliseconds, centered on the playhead. Zero requests a single instant. */
+  readonly windowMs?: number;
+  /** Maximum retained native history bytes, excluding the active drawing frame. Defaults to 8 MiB. */
+  readonly maxBytes?: number;
+}
+
+/** Adapter counters since the display was bound. */
+export interface PointTimelineCacheStats {
+  /** Completed selections from local windows. */
+  readonly hits: number;
+  /** External observation reads, including retries. */
+  readonly reads: number;
+  /** Native memory currently retained by cached histories. */
+  readonly bytes: number;
+  /** Current capacity of the shared WebAssembly heap, including free space. */
+  readonly heapBytes: number;
+  /** Currently reusable coverage and its recording identity, if any. */
+  readonly window: Pick<
+    PointTimelineWindow,
+    'range' | 'clock' | 'generation'
+  > | null;
+}
+
 /** Read-only connection to an independently written timeline. */
 export interface PointTimelineSource {
   /** @param signal Cancel on teardown. @returns Full retained range. */
@@ -121,7 +166,7 @@ export interface PointTimelineSource {
   readonly read: (
     request: PointTimelineRequest,
     signal: AbortSignal
-  ) => Promise<PointTimelineSnapshot>;
+  ) => Promise<PointTimelineSnapshot | PointTimelineWindow>;
   /** @param interest Initial subscription, installed before the first read.
    * @param listener Notify once changes can be read, including on reconnect.
    * @returns Independent subscription for this display. */
@@ -173,6 +218,10 @@ export interface PointTimelineRenderer extends PointTimelineQueries {
     request: PointTimelineRequest,
     signal: AbortSignal
   ) => void | Promise<void>;
+  /** Drop cached observations before a manual re-read. */
+  readonly invalidate?: () => void;
+  /** @returns Counters for this display. */
+  readonly getCacheStats?: () => PointTimelineCacheStats;
   /** @param listener Invalidate the current selection after an observable change.
    * @returns Idempotent removal function. */
   readonly subscribe: (listener: () => void) => () => void;
@@ -203,6 +252,8 @@ export interface PointTimelineDisplay extends PointTimelineQueries, Disposable {
   readonly pin: () => void;
   /** @returns The most recent result for the selected time or latest mode. */
   readonly unpin: () => PointTimelineState;
+  /** @returns Memory and read counts for the current display. */
+  readonly getCacheStats: () => PointTimelineCacheStats;
   /** @returns Current immutable selection state. */
   readonly getState: () => PointTimelineState;
   /** @param id Point identity. @returns Confirmed observation or undefined. */

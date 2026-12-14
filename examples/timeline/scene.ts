@@ -59,6 +59,10 @@ export const openScene = async () => {
   const remote = data.createPointTimelineProvider(
     createDemoTimelineSource(client)
   );
+  const windows = data.createPointTimelineProvider(
+    createDemoTimelineSource(client),
+    { windowMs: 10000, maxBytes: 1024 * 1024 }
+  );
   const record = () => {
     const budget = data.createPointLiveHistoryBudget(32 * 1024 * 1024);
     const history = data.createPointLiveHistory(
@@ -185,7 +189,7 @@ export const openScene = async () => {
   let local: ReturnType<typeof record> | undefined;
   const select = (mode: string, time: number) => {
     const next = mode === 'memory' ? record() : undefined;
-    const input = next?.history ?? remote;
+    const input = next?.history ?? (mode === 'window' ? windows : remote);
     latest.bind(input);
     past.bind(input);
     local?.release();

@@ -255,6 +255,7 @@ export default defineConfig({
           '_gm_history_append',
           '_gm_history_seal',
           '_gm_history_error',
+          '_gm_history_window',
           '_gm_history_info',
           '_gm_history_contains',
           '_gm_history_times_count',

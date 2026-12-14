@@ -7,6 +7,7 @@ import type {
   TimelineInterest,
   PointHistoryRange,
   PointTimelineRequest,
+  PointTimelineWindow,
   PointTimelineSnapshot,
 } from 'globe-map';
 
@@ -14,7 +15,12 @@ export type Query =
   | { kind: 'range' | 'latest' }
   | { kind: 'adjacent'; time: number; direction: 'previous' | 'next' }
   | { kind: 'read'; request: PointTimelineRequest };
-export type Result = PointHistoryRange | number | null | PointTimelineSnapshot;
+export type Result =
+  | PointHistoryRange
+  | number
+  | null
+  | PointTimelineSnapshot
+  | PointTimelineWindow;
 export interface Simulation {
   delay: number;
   reverse: boolean;

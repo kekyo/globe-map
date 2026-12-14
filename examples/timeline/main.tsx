@@ -8,7 +8,7 @@ import { createRoot } from 'react-dom/client';
 import Button from '@mui/material/Button';
 import { version } from './generated/packageMetadata.ts';
 import { openScene } from './scene.ts';
-import { station, cities, startEnd } from './server/simulator.ts';
+import { station, cities, startEnd, dayStart } from './server/simulator.ts';
 import './style.css';
 
 const scene = await openScene();
@@ -27,6 +27,7 @@ const Panel = () => {
       view.setOptions(show, all, track);
   }, [show, all, track]);
   const { display } = scene.past;
+  const cache = display.getCacheStats();
   const simulation = scene.client.simulation;
   useEffect(() => {
     const timer = setInterval(() => setStats(scene.client.stats()), 250);
@@ -76,12 +77,16 @@ const Panel = () => {
           onChange={(e) => {
             play(false);
             setError('');
-            scene.select(e.target.value, time);
+            const selection =
+              e.target.value === 'memory' ? Math.max(0, time) : time;
+            scene.select(e.target.value, selection);
+            setTime(selection);
             setMode(e.target.value);
           }}
         >
           <option value="memory">In-memory</option>
           <option value="snapshot">External / Snapshot</option>
+          <option value="window">External / Window</option>
         </select>
         <Button id="previous" onClick={async () => await step('previous')}>
           Previous
@@ -95,8 +100,8 @@ const Panel = () => {
         <input
           aria-label="Playback time"
           type="range"
-          min={0}
-          max={startEnd}
+          min={time < 0 ? dayStart : 0}
+          max={Math.max(startEnd, time)}
           step={1}
           value={time}
           onChange={(e) => {
@@ -170,6 +175,15 @@ const Panel = () => {
           </label>
           <Button onClick={() => scene.client.change('brazil')}>
             Move in Brazil
+          </Button>
+          <Button
+            id="archive"
+            onClick={() => {
+              play(false);
+              seek(dayStart + 4000);
+            }}
+          >
+            −24 h
           </Button>
           <label>
             Delay (ms){' '}
@@ -250,6 +264,15 @@ const Panel = () => {
             notifications ({stats.counts.join(' / ')}) · {stats.requests}{' '}
             requests · {stats.pending} pending · {stats.received} points ·{' '}
             {stats.bytes} B (JSON)
+          </output>
+          <output id="cache">
+            Playback · {cache.reads} reads · {(cache.bytes / 1024).toFixed(1)}{' '}
+            KiB cached ·{' '}
+            {(
+              (100 * cache.hits) /
+              Math.max(1, cache.hits + cache.reads)
+            ).toFixed(1)}
+            % hits · {(cache.heapBytes / 1048576).toFixed(1)} MiB WASM heap
           </output>
           <span role="alert">{error || display.getState().error?.message}</span>
         </div>

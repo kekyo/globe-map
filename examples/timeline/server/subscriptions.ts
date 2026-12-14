@@ -38,6 +38,23 @@ export const covers = (area: TimelineArea, p: Position) => {
 
 // The simulator interpolates latitude and the shortest longitude linearly.
 // A segment's enclosing rectangle can over-notify, but never excludes a crossing.
+export const intersects = (area: TimelineArea, a: Position, b: Position) => {
+  if (area.trackedIds.includes(a.id)) return true;
+  const from = wrap(a.lng),
+    to = from + wrap(b.lng - a.lng);
+  const west = Math.min(from, to),
+    east = Math.max(from, to);
+  return area.tiles.some((tile) => {
+    const r = bounds(tile);
+    return (
+      r.south <= Math.max(a.lat, b.lat) &&
+      r.north >= Math.min(a.lat, b.lat) &&
+      [0, 360, -360].some(
+        (offset) => r.east >= west + offset && r.west <= east + offset
+      )
+    );
+  });
+};
 interface Node {
   tile: Tile;
   recipients: Set<number>;

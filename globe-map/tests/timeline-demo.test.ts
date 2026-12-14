@@ -116,6 +116,15 @@ it('plays the selected map without moving the other playhead', async () => {
   await expect.poll(read).toMatch(/ready · 3$/);
   await move(0);
   await expect.poll(read).toMatch(/ready · (49|50)$/);
+  await select('window');
+  await expect.poll(read).toMatch(/ready · (49|50)$/);
+  await call('browser_click', { target: '#archive' });
+  await expect.poll(read).toContain('00:00:04 · ready');
+  await call('browser_click', { target: '#previous' });
+  await expect.poll(read).toContain('00:00:03 · ready');
+  await expect
+    .poll(async () => await page.locator('#cache').textContent())
+    .toMatch(/[1-9]\d*\.\d% hits/);
   await call('browser_take_screenshot', { type: 'png' });
   const video = page.video()!;
   await context.close();

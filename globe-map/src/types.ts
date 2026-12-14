@@ -382,9 +382,10 @@ export interface GlobeData
   /** Height jobs and samples in the dataset's heap. External samples retain their own lifetime. */
   readonly heightGrids: HeightGridFactory;
   /** Adapt an independent data source without exposing the native runtime.
-   * @param source External observations and time index. @returns Dataset-scoped provider. */
+   * @param source External observations and time index. @param options Window and memory limits. @returns Dataset-scoped provider. */
   readonly createPointTimelineProvider: (
-    source: import('./point-timeline-types.ts').PointTimelineSource
+    source: import('./point-timeline-types.ts').PointTimelineSource,
+    options?: import('./point-timeline-types.ts').PointTimelineProviderOptions
   ) => import('./point-timeline-types.ts').PointTimelineProvider;
   /** @param terrain Decoded ground, grid hierarchy or prepared XYZ tiles.
    * @returns Immutable registered terrain. Samples survive disposal of the input and are shared by all selecting views. */

@@ -29,6 +29,9 @@ export type {
   PointTimelineQueries,
   PointTimelineSource,
   PointTimelineSnapshot,
+  PointTimelineWindow,
+  PointTimelineCacheStats,
+  PointTimelineProviderOptions,
   PointTimelineRequest,
 } from './point-timeline-types.ts';
 export type { LinkedIconImage, LinkedIconUpdate } from './icon-types.ts';

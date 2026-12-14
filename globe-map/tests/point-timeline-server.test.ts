@@ -38,3 +38,28 @@ it('revises historical interpolation and navigation independently of the latest 
   expect(next()).toBe(10000);
   expect(read()).toEqual(first);
 });
+it('serves only local records around a playhead a day back', () => {
+  const db = createStore();
+  const time = -86_396_000;
+  const result = db.lookup({
+    kind: 'read',
+    request: {
+      ...request,
+      time,
+      interest: {
+        ...request.interest,
+        time: {
+          kind: 'range',
+          startUtcTimeMs: time - 2000,
+          endUtcTimeMs: time + 2000,
+        },
+      },
+    },
+  });
+  expect(result).toMatchObject({
+    kind: 'window',
+    range: { startUtcTimeMs: time - 2000, endUtcTimeMs: time + 2000 },
+  });
+  if (typeof result === 'object' && result && 'records' in result)
+    expect(result.records.length).toBeLessThanOrEqual(7 * 56);
+});

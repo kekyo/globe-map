@@ -3,8 +3,14 @@
 // Under MIT
 // https://github.com/kekyo/globe-map
 
+import type { CoordinateCore } from './core.ts';
+import type { PointHeightContext } from './height-context.ts';
+import type { PointHistoryFactory } from './point-history-types.ts';
+import { loadWindow } from './point-timeline-window.ts';
 import type { RecordTimeFactory } from './record-time-types.ts';
 import type {
+  TimelineInterest,
+  PointTimelineProviderOptions,
   PointTimelineSubscription,
   PointTimelineProvider,
   PointTimelineSource,
@@ -28,29 +34,138 @@ export const validateProvider = (
 
 /** Create a read-only, view-independent connection factory.
  * @param owner Dataset identity. @param source Third-party reader.
+ * @param options Prefetch and memory limits. @param core Shared heap.
+ * @param heights Height ownership. @param histories Private history factory.
  * @returns Adapter sharing the reader, never the pending requests. */
 export const adaptTimeline = (
   owner: RecordTimeFactory,
-  source: PointTimelineSource
+  source: PointTimelineSource,
+  options: PointTimelineProviderOptions,
+  core: CoordinateCore,
+  heights: PointHeightContext,
+  histories: PointHistoryFactory
 ): PointTimelineProvider => {
+  const { windowMs = 0, maxBytes = 8 * 1024 * 1024 } = options;
+  if (
+    !Number.isSafeInteger(windowMs) ||
+    windowMs < 0 ||
+    !Number.isSafeInteger(maxBytes) ||
+    maxBytes < 0
+  )
+    throw new RangeError('Invalid timeline cache policy.');
   const provider: PointTimelineProvider = {
     createDisplay: (target) => {
       const lifetime = new AbortController();
       let subscription: PointTimelineSubscription | undefined;
       let changed: (() => void) | undefined;
-      const invalidate = () => changed?.();
+      let cache:
+        | (ReturnType<typeof loadWindow> & { interest: TimelineInterest })
+        | undefined;
+      let revision = 0;
+      let hits = 0,
+        reads = 0;
+      const clear = () => {
+        const old = cache;
+        cache = undefined;
+        old?.history.release();
+      };
+      const invalidate = () => {
+        revision++;
+        clear();
+        changed?.();
+      };
+      const read = async (
+        request: PointTimelineRequest,
+        signal: AbortSignal
+      ) => {
+        // One slot per view. Leaving its area removes the subscription that kept it fresh.
+        clear();
+        const time = request.time;
+        const interest: TimelineInterest =
+          windowMs && time !== null
+            ? {
+                ...request.interest,
+                time: {
+                  kind: 'range',
+                  startUtcTimeMs: Math.max(
+                    -8640000000000000,
+                    time - Math.floor(windowMs / 2)
+                  ),
+                  endUtcTimeMs: Math.min(
+                    8640000000000000,
+                    time + Math.ceil(windowMs / 2)
+                  ),
+                },
+              }
+            : request.interest;
+        if (!subscription)
+          subscription = source.subscribe?.(interest, invalidate);
+        else subscription.setInterest(interest);
+        if (signal.aborted) return;
+        const observed = revision;
+        reads++;
+        const result = await source.read({ ...request, interest }, signal);
+        if (signal.aborted) return;
+        if (result.kind === 'snapshot') {
+          target.snapshot(request, result);
+          return;
+        }
+        const { range } = result;
+        if (
+          time === null ||
+          interest.time.kind !== 'range' ||
+          !Number.isInteger(range.startUtcTimeMs) ||
+          !Number.isInteger(range.endUtcTimeMs) ||
+          time < range.startUtcTimeMs ||
+          time > range.endUtcTimeMs ||
+          range.startUtcTimeMs < interest.time.startUtcTimeMs ||
+          range.endUtcTimeMs > interest.time.endUtcTimeMs
+        )
+          throw new RangeError(
+            'Window must cover the playhead within the subscription.'
+          );
+        const loaded = loadWindow(core, heights, histories, result);
+        // A notification during the read requires a new lookup after publication.
+        const retain = observed === revision && loaded.bytes <= maxBytes;
+        if (retain) cache = { ...loaded, interest };
+        try {
+          target.history(request, loaded.history, time);
+        } catch (error) {
+          if (cache?.history === loaded.history) clear();
+          throw error;
+        } finally {
+          if (!retain) loaded.history.release();
+        }
+      };
       return {
         getRange: async () => await source.getRange(lifetime.signal),
         getLatestTime: async () => await source.getLatestTime(lifetime.signal),
         getAdjacentRecordTime: async (time, direction) =>
           await source.getAdjacentRecordTime(time, direction, lifetime.signal),
-        render: async (request, signal) => {
-          if (!subscription)
-            subscription = source.subscribe?.(request.interest, invalidate);
-          else subscription.setInterest(request.interest);
-          const result = await source.read(request, signal);
-          if (!signal.aborted) target.snapshot(request, result);
+        render: (request, signal) => {
+          const { time, interest } = request;
+          if (
+            cache &&
+            time !== null &&
+            interest.tiles === cache.interest.tiles &&
+            interest.trackedIds === cache.interest.trackedIds &&
+            time >= cache.window.range.startUtcTimeMs &&
+            time <= cache.window.range.endUtcTimeMs
+          ) {
+            target.history(request, cache.history, time);
+            hits++;
+            return;
+          }
+          return read(request, signal);
         },
+        getCacheStats: () => ({
+          hits,
+          reads,
+          bytes: cache?.bytes ?? 0,
+          heapBytes: core.memory.buffer.byteLength,
+          window: cache?.window ?? null,
+        }),
+        invalidate: clear,
         subscribe: (listener) => {
           changed = listener;
           return () => {
@@ -58,6 +173,7 @@ export const adaptTimeline = (
           };
         },
         release: () => {
+          clear();
           lifetime.abort();
           subscription?.release();
         },

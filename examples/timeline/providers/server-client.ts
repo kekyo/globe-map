@@ -18,6 +18,7 @@ import type {
   TimelineInterest,
   PointHistoryRange,
   PointTimelineRequest,
+  PointTimelineWindow,
   PointTimelineSnapshot,
 } from 'globe-map';
 
@@ -62,6 +63,12 @@ export const createClient = () => {
       ).length;
       if (typeof data.value === 'object' && data.value && 'rows' in data.value)
         stats.received += data.value.rows.length;
+      if (
+        typeof data.value === 'object' &&
+        data.value &&
+        'records' in data.value
+      )
+        stats.received += data.value.records.length;
     }
     calls.get(data.id)?.(data);
   };
@@ -104,7 +111,10 @@ export const createClient = () => {
     ) =>
       await query<number | null>({ kind: 'adjacent', time, direction }, signal),
     read: async (request: PointTimelineRequest, signal: AbortSignal) =>
-      await query<PointTimelineSnapshot>({ kind: 'read', request }, signal),
+      await query<PointTimelineSnapshot | PointTimelineWindow>(
+        { kind: 'read', request },
+        signal
+      ),
     subscribe: (interest: TimelineInterest, listener: () => void) => {
       const subscription = ++serial;
       const entry = { interest, listener, count: 0 };

@@ -35,6 +35,7 @@ type Playback = Pick<
   'createHistoryDisplay' | 'createLiveProjection'
 >;
 const bind = (
+  core: CoordinateCore,
   provider: PointTimelineProvider,
   view: Playback,
   options: PointHistorySeekOptions
@@ -279,7 +280,19 @@ const bind = (
     },
     seek: select,
     followLatest: () => select(null),
-    refresh,
+    refresh: () => {
+      active();
+      renderer.invalidate?.();
+      return refresh();
+    },
+    getCacheStats: () =>
+      renderer.getCacheStats?.() ?? {
+        reads: 0,
+        hits: 0,
+        bytes: 0,
+        heapBytes: core.memory.buffer.byteLength,
+        window: null,
+      },
     setInterest: (value) => {
       active();
       const next = copyArea(value);
@@ -351,6 +364,7 @@ export const timelineView = (
     else pointHistoryHandle(core, heights, input);
     close();
     display = bind(
+      core,
       'createDisplay' in input ? input : nativeTimeline(input, times),
       view,
       options

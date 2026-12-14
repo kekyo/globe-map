@@ -5,6 +5,7 @@
 
 export const station = { lng: 136.88515351281148, lat: 35.170400346340735 };
 export const interval = 1000;
+export const dayStart = -86400000;
 export const startEnd = 60000;
 
 export const cities = [

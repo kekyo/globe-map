@@ -4,6 +4,7 @@
 // https://github.com/kekyo/globe-map
 
 import { expect, it, onTestFinished } from 'vitest';
+import { createStore } from '../../examples/timeline/server/store.ts';
 import { createCore } from '../src/core.ts';
 import { createGlobeDataState } from '../src/globe-data-state.ts';
 import { createLayerEngine } from '../src/layer-engine.ts';
@@ -144,4 +145,186 @@ it('subscribes before reading, groups pending invalidations and keeps a pinned f
   await expect.poll(() => view.getPoint('p')?.lng).toBe(30);
   display.release();
   expect(notify).toBeUndefined();
+});
+it('preserves lifetime, coverage, expiry and interpolation while reusing one bounded window', async () => {
+  const { data, view } = await setup();
+  const sample = (utcTimeMs: number) => ({
+    kind: 'sample' as const,
+    id: 'p',
+    utcTimeMs,
+    endUtcTimeMs: null,
+    segment: 'a',
+    point: { id: 'p', lng: utcTimeMs, lat: 0, z: 0, attributes: {} },
+  });
+  const records = [
+    sample(0),
+    { kind: 'delete' as const, id: 'p', utcTimeMs: 1 },
+    sample(2),
+    sample(10),
+    sample(100),
+  ];
+  const full = data.histories.createPointHistory(records);
+  const interpolation = { maxGapMs: 10 };
+  let reads = 0,
+    notify = () => {};
+  const remote = data.createPointTimelineProvider(
+    {
+      ...source,
+      subscribe: (_, listener) => {
+        notify = listener;
+        return { setInterest: () => {}, release: () => {} };
+      },
+      read: async ({ time }) => {
+        reads++;
+        if (time === 50)
+          return { kind: 'snapshot', status: 'gap', utcTimeMs: 50, rows: [] };
+        if (time === null) return snapshot(100);
+        return {
+          kind: 'window',
+          clock: 'event',
+          generation: 1,
+          range:
+            time < 10
+              ? { startUtcTimeMs: 2, endUtcTimeMs: 9 }
+              : { startUtcTimeMs: 10, endUtcTimeMs: 20 },
+          records: time < 10 ? [sample(2), sample(10)] : [sample(10)],
+          lifetimes: [{ id: 'p', lifetime: 2 }],
+        };
+      },
+    },
+    { windowMs: 32, maxBytes: 1024 * 1024 }
+  );
+  const display = view.createTimelineDisplay(remote, {
+    interpolation,
+    maxAgeMs: 6,
+  });
+  const wait = async () =>
+    await new Promise<void>((resolve) => setImmediate(resolve));
+  display.seek(6);
+  await wait();
+  expect(display.getState().status).toBe('ready');
+  for (const t of [6, 2, 7, 9, 8]) {
+    const result = full.evaluate(t, 6, interpolation);
+    expect(display.seek(t)).toMatchObject({
+      status: result.status,
+      expiredCount: result.expiredCount,
+    });
+    expect(display.getSelected('p')?.record).toEqual(result.records[0]);
+    expect(display.getSelected('p')?.point).toEqual(result.points[0]);
+  }
+  expect(reads).toBe(1);
+  expect(display.getCacheStats()).toMatchObject({ hits: 5, reads: 1 });
+  expect(display.getCacheStats().bytes).toBeGreaterThan(0);
+  expect(display.getCacheStats().bytes).toBeLessThanOrEqual(1024 * 1024);
+  display.seek(12);
+  await wait();
+  expect(display.getState().status).toBe('ready');
+  expect(display.getSelected('p')?.record.lifetime).toBe(2);
+  display.seek(50);
+  await wait();
+  expect(display.getState().status).toBe('gap');
+  expect(display.getCacheStats().bytes).toBe(0);
+  display.seek(6);
+  await wait();
+  expect(display.getSelected('p')?.record).toEqual(
+    full.evaluate(6, 6, interpolation).records[0]
+  );
+  expect(reads).toBe(4);
+  notify();
+  await wait();
+  expect(reads).toBe(5);
+  display.refresh();
+  await wait();
+  expect(reads).toBe(6);
+  expect(await display.getRange()).toEqual(full.range);
+  display.release();
+  full.release();
+});
+it('discards invalidated intervals and releases oversized windows without losing the selected frame', async () => {
+  const { data, view } = await setup();
+  for (const maxBytes of [1024 * 1024, 0]) {
+    let reads = 0,
+      notify = () => {};
+    const display = view.createTimelineDisplay(
+      data.createPointTimelineProvider(
+        {
+          ...source,
+          subscribe: (_, listener) => {
+            notify = listener;
+            return { setInterest: () => {}, release: () => {} };
+          },
+          read: async () => {
+            reads++;
+            if (reads === 1) notify();
+            return {
+              kind: 'window',
+              clock: 'event',
+              generation: reads,
+              range: { startUtcTimeMs: 5, endUtcTimeMs: 15 },
+              records: [
+                {
+                  kind: 'sample',
+                  id: 1,
+                  utcTimeMs: 5,
+                  endUtcTimeMs: null,
+                  segment: null,
+                  point: { id: 1, lat: 0, lng: reads, z: 0, attributes: {} },
+                },
+              ],
+            };
+          },
+        },
+        { maxBytes, windowMs: 10 }
+      )
+    );
+    display.seek(10);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(display.getSelected(1)?.point.lng).toBe(2);
+    expect(display.getCacheStats().bytes).toBeLessThanOrEqual(maxBytes);
+    display.release();
+    expect(display.getCacheStats().bytes).toBe(0);
+  }
+});
+it('matches snapshot coordinates and provenance a day apart with a fixed cache budget', async () => {
+  const { data, view } = await setup();
+  const store = createStore();
+  const maxBytes = 256 * 1024;
+  const totals = [];
+  const samples = [];
+  for (const windowMs of [0, 10000]) {
+    let bytes = 0;
+    const display = view.createTimelineDisplay(
+      data.createPointTimelineProvider(
+        {
+          ...source,
+          read: async (request) => {
+            const value = store.lookup({ kind: 'read', request });
+            if (!value || typeof value !== 'object' || !('kind' in value))
+              throw new Error('Missing observations.');
+            bytes += new TextEncoder().encode(JSON.stringify(value)).length;
+            return value;
+          },
+        },
+        { windowMs, maxBytes }
+      )
+    );
+    const observed = [];
+    for (const start of [-86394000, 35000, -86394000]) {
+      for (let t = start; t < start + 2000; t += 125) {
+        display.seek(t);
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        expect(display.getState().status).toBe('ready');
+        expect(display.getCacheStats().bytes).toBeLessThanOrEqual(maxBytes);
+        observed.push(display.getSelected(0));
+      }
+    }
+    totals.push({ ...display.getCacheStats(), bytesReceived: bytes });
+    samples.push(observed);
+    display.release();
+  }
+  expect(samples[0]).toEqual(samples[1]);
+  expect(totals[0].reads).toBe(48);
+  expect(totals[1].reads).toBe(3);
+  expect(totals[1].hits).toBe(45);
+  expect(totals[1].bytesReceived).toBeLessThan(totals[0].bytesReceived);
 });
