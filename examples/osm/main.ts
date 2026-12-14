@@ -228,7 +228,13 @@ map.on('viewchange', () => {
 station.addEventListener(
   'click',
   () =>
-    map.setView({ lng: 136.88515351281148, lat: 35.165800346340735, z: 420, bearing: 0, pitch: 48 }),
+    map.setView({
+      lng: 136.88515351281148,
+      lat: 35.165800346340735,
+      z: 420,
+      bearing: 0,
+      pitch: 48,
+    }),
   events
 );
 
