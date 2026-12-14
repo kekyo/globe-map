@@ -15,6 +15,7 @@ import type {
   PointLivePreparation,
 } from './point-live-projection-types.ts';
 import type {
+  TimelineArea,
   PointTimelineRequest,
   PointTimelineProvider,
   PointTimelineState,
@@ -55,6 +56,14 @@ const bind = (
   let current: PointTimelineRequest | undefined;
   let controller = new AbortController();
   let pending = false;
+  let dirty = false;
+  const area: TimelineArea = {
+    tiles: [
+      { z: 0, x: 0, y: 0 },
+      { z: 0, x: 1, y: 0 },
+    ],
+    trackedIds: [],
+  };
   const active = () => {
     if (closed) throw new Error('Timeline display is closed.');
   };
@@ -65,7 +74,7 @@ const bind = (
     return state;
   };
   const valid = (request: PointTimelineRequest) => {
-    if (closed || current !== request)
+    if (closed || current !== request || !pending)
       throw new Error('Obsolete timeline request.');
   };
   const commit = (
@@ -174,7 +183,7 @@ const bind = (
       if (current === request && pending)
         throw new Error('Provider did not publish a result.');
     } catch (error) {
-      if (closed || current !== request) return;
+      if (closed || current !== request || !pending) return;
       pending = false;
       state = Object.freeze({
         ...state,
@@ -183,6 +192,8 @@ const bind = (
         changed: false,
       });
       notify();
+    } finally {
+      if (!closed && current === request && dirty) refresh();
     }
   };
   const select = (time: number | null) => {
@@ -192,7 +203,17 @@ const bind = (
       (!Number.isInteger(time) || Math.abs(time) > 8640000000000000)
     )
       throw new RangeError('Invalid timeline time.');
-    const request = { time, options };
+    const request: PointTimelineRequest = {
+      time,
+      options,
+      interest: {
+        ...area,
+        time:
+          time === null
+            ? { kind: 'latest' }
+            : { kind: 'range', startUtcTimeMs: time, endUtcTimeMs: time },
+      },
+    };
     const previous = pending ? controller : undefined;
     current = request;
     if (previous) {
@@ -201,10 +222,19 @@ const bind = (
       previous.abort();
       if (current !== request || closed) return state;
     }
-    const work = renderer.render(request, controller.signal);
+    dirty = false;
+    pending = true;
+    let work;
+    try {
+      work = renderer.render(request, controller.signal);
+      if (!work && pending && current === request)
+        throw new Error('Provider did not publish a result.');
+    } catch (error) {
+      if (current === request) pending = false;
+      throw error;
+    }
     if (work) {
-      if (!closed && current === request) {
-        pending = true;
+      if (!closed && current === request && pending) {
         state = Object.freeze({
           ...state,
           requestedTime: time,
@@ -216,7 +246,7 @@ const bind = (
         });
       }
       void settle(request, work);
-      if (!closed && current === request) notify();
+      if (!closed && current === request && pending) notify();
     }
     return state;
   };
@@ -229,7 +259,9 @@ const bind = (
     return select(current?.time ?? null);
   };
   const off = renderer.subscribe(() => {
-    if (current && !closed) refresh();
+    if (!current || closed) return;
+    if (pending) dirty = true;
+    else refresh();
   });
   return {
     getRange: () => {

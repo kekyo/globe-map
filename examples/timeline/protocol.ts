@@ -4,6 +4,7 @@
 // https://github.com/kekyo/globe-map
 
 import type {
+  TimelineInterest,
   PointHistoryRange,
   PointTimelineRequest,
   PointTimelineSnapshot,
@@ -19,7 +20,22 @@ export interface Simulation {
   reverse: boolean;
   fail: boolean;
 }
+export type Mutation = 'tick' | 'late' | 'correct' | 'delete';
 export type Command =
-  { id: number; query: Query; simulation: Simulation } | { cancel: number };
-export type Message =
+  | { change: Mutation }
+  | { subscription: number; interest: TimelineInterest | null }
+  | { id: number; query: Query; simulation: Simulation }
+  | { cancel: number };
+export type Reply =
   { id: number; value: Result } | { id: number; error: string };
+export type Message =
+  | Reply
+  | { notify: number }
+  | {
+      stats: {
+        revision: number;
+        updates: number;
+        subjects: number;
+        subscriptions: number;
+      };
+    };

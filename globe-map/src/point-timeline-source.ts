@@ -5,6 +5,7 @@
 
 import type { RecordTimeFactory } from './record-time-types.ts';
 import type {
+  PointTimelineSubscription,
   PointTimelineProvider,
   PointTimelineSource,
   PointTimelineRequest,
@@ -35,17 +36,31 @@ export const adaptTimeline = (
   const provider: PointTimelineProvider = {
     createDisplay: (target) => {
       const lifetime = new AbortController();
+      let subscription: PointTimelineSubscription | undefined;
+      let changed: (() => void) | undefined;
+      const invalidate = () => changed?.();
       return {
         getRange: async () => await source.getRange(lifetime.signal),
         getLatestTime: async () => await source.getLatestTime(lifetime.signal),
         getAdjacentRecordTime: async (time, direction) =>
           await source.getAdjacentRecordTime(time, direction, lifetime.signal),
         render: async (request, signal) => {
+          if (!subscription)
+            subscription = source.subscribe?.(request.interest, invalidate);
+          else subscription.setInterest(request.interest);
           const result = await source.read(request, signal);
           if (!signal.aborted) target.snapshot(request, result);
         },
-        subscribe: () => () => {},
-        release: () => lifetime.abort(),
+        subscribe: (listener) => {
+          changed = listener;
+          return () => {
+            changed = undefined;
+          };
+        },
+        release: () => {
+          lifetime.abort();
+          subscription?.release();
+        },
       };
     },
   };

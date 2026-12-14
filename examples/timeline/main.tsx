@@ -128,6 +128,43 @@ const Panel = () => {
             />
             Fail reads
           </label>
+          <label>
+            <input
+              type="checkbox"
+              id="offline"
+              defaultChecked={stats.offline}
+              onChange={(e) => scene.client.setOffline(e.target.checked)}
+            />{' '}
+            Disconnect
+          </label>
+          <Button
+            id="sample"
+            onClick={() => {
+              play(false);
+              seek(2500);
+            }}
+          >
+            2.5 s
+          </Button>
+          {(['late', 'correct', 'delete'] as const).map((kind) => (
+            <Button
+              key={kind}
+              id={kind}
+              onClick={() => scene.client.change(kind)}
+            >
+              {kind} 5 s
+            </Button>
+          ))}
+          <Button
+            id="pin"
+            onClick={() => {
+              play(false);
+              if (display.getState().pinned) display.unpin();
+              else if (display.getState().status === 'ready') display.pin();
+            }}
+          >
+            {display.getState().pinned ? 'Unpin' : 'Pin'}
+          </Button>
           <Button
             id="refresh"
             onClick={() => {
@@ -138,8 +175,11 @@ const Panel = () => {
             Refresh
           </Button>
           <output>
-            {stats.requests} requests · {stats.pending} pending ·{' '}
-            {stats.received} points · {stats.bytes} B (JSON)
+            {stats.subjects} subjects · {stats.updates} changes ·{' '}
+            {stats.subscriptions} subscriptions · {stats.notifications}{' '}
+            notifications ({stats.counts.join(' / ')}) · {stats.requests}{' '}
+            requests · {stats.pending} pending · {stats.received} points ·{' '}
+            {stats.bytes} B (JSON)
           </output>
           <span role="alert">{error || display.getState().error?.message}</span>
         </div>

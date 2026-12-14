@@ -100,7 +100,12 @@ export const openScene = async () => {
         ' · ' +
         state.status +
         ' · ' +
-        state.count;
+        state.count +
+        (state.pinned
+          ? state.stale
+            ? ' · pinned (changed)'
+            : ' · pinned'
+          : '');
     };
     let display: PointTimelineDisplay;
     return {
@@ -110,7 +115,7 @@ export const openScene = async () => {
       },
       bind: (input: Parameters<PointView['createTimelineDisplay']>[0]) => {
         display = view.createTimelineDisplay(input, {
-          interpolation: { maxGapMs: 2000 },
+          interpolation: { maxGapMs: 10000 },
         });
         display.subscribe(show);
       },

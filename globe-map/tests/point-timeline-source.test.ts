@@ -104,3 +104,44 @@ it('keeps the last publication during fetching, errors and out-of-order reads', 
   await new Promise<void>((resolve) => setImmediate(resolve));
   expect(view.getPointCount()).toBe(0);
 });
+it('subscribes before reading, groups pending invalidations and keeps a pinned frame', async () => {
+  const { view, data } = await setup();
+  let notify: (() => void) | undefined;
+  let reads = 0,
+    latest = 10;
+  const display = view.createTimelineDisplay(
+    data.createPointTimelineProvider({
+      ...source,
+      subscribe: (_, listener) => {
+        notify = listener;
+        return {
+          setInterest: () => {},
+          release: () => {
+            notify = undefined;
+          },
+        };
+      },
+      read: async () => {
+        const value = latest;
+        if (++reads === 1) {
+          latest = 20;
+          notify?.();
+          notify?.();
+        }
+        return snapshot(value);
+      },
+    })
+  );
+  display.followLatest();
+  await expect.poll(() => display.getState().displayedTime).toBe(20);
+  expect(reads).toBe(2);
+  display.pin();
+  latest = 30;
+  notify!();
+  expect(display.getState().stale).toBe(true);
+  expect(view.getPoint('p')?.lng).toBe(20);
+  display.unpin();
+  await expect.poll(() => view.getPoint('p')?.lng).toBe(30);
+  display.release();
+  expect(notify).toBeUndefined();
+});

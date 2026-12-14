@@ -75,6 +75,34 @@ export interface PointTimelineSnapshot {
   readonly expiredCount?: number;
 }
 
+/** Geographic coverage in equirectangular tiles. Level zero has two columns. */
+export interface TimelineArea {
+  /** Complete tile set. An empty array selects no area. */
+  readonly tiles: readonly {
+    readonly z: number;
+    readonly x: number;
+    readonly y: number;
+  }[];
+  /** Points to include even outside the area. */
+  readonly trackedIds: readonly PointId[];
+}
+
+/** One view's space and time subscription. */
+export interface TimelineInterest extends TimelineArea {
+  /** Latest observations or the inclusive range affected by a historical selection. */
+  readonly time:
+    | { readonly kind: 'latest' }
+    | ({ readonly kind: 'range' } & PointHistoryRange);
+}
+
+/** The source owns delivery until release. */
+export interface PointTimelineSubscription {
+  /** @param interest Replacement for the entire subscription. */
+  readonly setInterest: (interest: TimelineInterest) => void;
+  /** Stop delivery and release transport resources. */
+  readonly release: () => void;
+}
+
 /** Read-only connection to an independently written timeline. */
 export interface PointTimelineSource {
   /** @param signal Cancel on teardown. @returns Full retained range. */
@@ -94,12 +122,21 @@ export interface PointTimelineSource {
     request: PointTimelineRequest,
     signal: AbortSignal
   ) => Promise<PointTimelineSnapshot>;
+  /** @param interest Initial subscription, installed before the first read.
+   * @param listener Notify once changes can be read, including on reconnect.
+   * @returns Independent subscription for this display. */
+  readonly subscribe?: (
+    interest: TimelineInterest,
+    listener: () => void
+  ) => PointTimelineSubscription;
 }
 
 /** Selection request issued by one display. */
 export interface PointTimelineRequest {
   /** UTC millisecond or null to follow latest. */
   readonly time: number | null;
+  /** Complete membership to read. */
+  readonly interest: TimelineInterest;
   /** Immutable presentation policy for this display. */
   readonly options: PointHistorySeekOptions;
 }

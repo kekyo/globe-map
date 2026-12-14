@@ -7,11 +7,14 @@ import Worker from '../server/worker.ts?worker';
 import type {
   Query,
   Message,
+  Mutation,
+  Reply,
   Command,
   Simulation,
   Result,
 } from '../protocol.ts';
 import type {
+  TimelineInterest,
   PointHistoryRange,
   PointTimelineRequest,
   PointTimelineSnapshot,
@@ -20,11 +23,38 @@ import type {
 export const createClient = () => {
   const worker = new Worker();
   let serial = 0;
-  const calls = new Map<number, (reply: Message) => void>();
+  const calls = new Map<number, (reply: Reply) => void>();
   const simulation: Simulation = { delay: 0, reverse: false, fail: false };
-  const stats = { requests: 0, bytes: 0, received: 0 };
+  let offline = false;
+  const subscriptions = new Map<
+    number,
+    { interest: TimelineInterest; listener: () => void; count: number }
+  >();
+  const stats = {
+    revision: 0,
+    updates: 0,
+    subjects: 0,
+    notifications: 0,
+    subscriptions: 0,
+    requests: 0,
+    bytes: 0,
+    received: 0,
+  };
   const send = (command: Command) => worker.postMessage(command);
   worker.onmessage = ({ data }: MessageEvent<Message>) => {
+    if ('stats' in data) {
+      Object.assign(stats, data.stats);
+      return;
+    }
+    if ('notify' in data) {
+      const sub = subscriptions.get(data.notify);
+      if (sub && !offline) {
+        stats.notifications++;
+        sub.count++;
+        sub.listener();
+      }
+      return;
+    }
     if ('value' in data) {
       stats.bytes += new TextEncoder().encode(
         JSON.stringify(data.value)
@@ -40,6 +70,7 @@ export const createClient = () => {
   worker.onerror = (event) => fail(event.message);
   const query = async <T extends Result>(query: Query, signal: AbortSignal) => {
     signal.throwIfAborted();
+    if (offline) throw new Error('Disconnected');
     const id = ++serial;
     stats.requests++;
     const cancel = () => {
@@ -73,8 +104,38 @@ export const createClient = () => {
       await query<number | null>({ kind: 'adjacent', time, direction }, signal),
     read: async (request: PointTimelineRequest, signal: AbortSignal) =>
       await query<PointTimelineSnapshot>({ kind: 'read', request }, signal),
+    subscribe: (interest: TimelineInterest, listener: () => void) => {
+      const subscription = ++serial;
+      const entry = { interest, listener, count: 0 };
+      subscriptions.set(subscription, entry);
+      if (!offline) send({ subscription, interest });
+      return {
+        setInterest: (next: TimelineInterest) => {
+          entry.interest = next;
+          if (!offline) send({ subscription, interest: next });
+        },
+        release: () => {
+          subscriptions.delete(subscription);
+          send({ subscription, interest: null });
+        },
+      };
+    },
+    change: (change: Mutation) => send({ change }),
+    setOffline: (value: boolean) => {
+      offline = value;
+      if (offline) fail('Disconnected');
+      for (const [subscription, entry] of subscriptions) {
+        send({ subscription, interest: offline ? null : entry.interest });
+        if (!offline) entry.listener();
+      }
+    },
     simulation,
-    stats: () => ({ ...stats, pending: calls.size }),
+    stats: () => ({
+      ...stats,
+      offline,
+      counts: Array.from(subscriptions.values(), (s) => s.count),
+      pending: calls.size,
+    }),
     release: () => {
       fail('Worker closed');
       worker.terminate();

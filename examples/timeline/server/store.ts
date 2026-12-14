@@ -8,14 +8,14 @@ import type {
   PointTimelineSnapshot,
   PointTimelineRequest,
 } from 'globe-map';
-import type { Query, Result } from '../protocol.ts';
+import type { Query, Result, Mutation } from '../protocol.ts';
 import { positions, interval, startEnd } from './simulator.ts';
 
 export const createStore = () => {
   const times = Array.from(
     { length: startEnd / interval + 1 },
     (_, i) => i * interval
-  );
+  ).filter((t) => t === 0 || t >= 10000);
   const snapshots = new Map(times.map((time) => [time, positions(time)]));
   const adjacent = (time: number, direction: 'previous' | 'next') => {
     let lo = 0,
@@ -98,5 +98,39 @@ export const createStore = () => {
         return snapshot(query.request);
     }
   };
-  return { lookup };
+  let revision = 0,
+    updates = 0;
+  const change = (mutation: Mutation) => {
+    const latest = times[times.length - 1];
+    const tick = mutation === 'tick';
+    const time = tick ? latest + interval : 5000;
+    const before = snapshots.get(time) ?? [];
+    if (mutation === 'delete') {
+      if (snapshots.delete(time)) times.splice(times.indexOf(time), 1);
+    } else {
+      const changed = positions(time);
+      if (mutation === 'correct') changed[0].lng += 0.01;
+      if (!before.length) times.splice(tick ? times.length : 1, 0, time);
+      snapshots.set(time, changed);
+    }
+    const after = snapshots.get(time) ?? [];
+    revision++;
+    updates += Math.max(before.length, after.length);
+    return {
+      latest: tick,
+      start: tick ? latest : 0,
+      end: tick ? time : 10000,
+      before,
+      after,
+    };
+  };
+  return {
+    lookup,
+    change,
+    stats: () => ({
+      revision,
+      updates,
+      subjects: snapshots.get(times[times.length - 1])!.length,
+    }),
+  };
 };

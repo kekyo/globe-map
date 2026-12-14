@@ -16,6 +16,9 @@ export const createGlobeData = async (
   (await createGlobeDataRuntime(options, undefined)).data;
 export type { GlobeData, GlobeDataOptions, GlobeDataEvents } from './types.ts';
 export type {
+  TimelineArea,
+  TimelineInterest,
+  PointTimelineSubscription,
   PointTimelineDisplay,
   PointTimelineRow,
   PointTimelineState,

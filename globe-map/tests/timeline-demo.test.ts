@@ -87,6 +87,22 @@ it('plays the selected map without moving the other playhead', async () => {
   await call('browser_click', { target: '#fail' });
   await call('browser_click', { target: '#refresh' });
   await expect.poll(read).toContain('ready · 48');
+  await call('browser_click', { target: '#sample' });
+  await expect.poll(read).toContain('00:00:02 · ready');
+  await call('browser_click', { target: '#pin' });
+  await call('browser_click', { target: '#late' });
+  await expect.poll(read).toContain('pinned (changed)');
+  await call('browser_click', { target: '#pin' });
+  await expect.poll(read).not.toContain('pinned');
+  await call('browser_click', { target: '#next' });
+  await expect.poll(read).toContain('00:00:05 · ready');
+  await call('browser_click', { target: '#sample' });
+  await call('browser_click', { target: '#offline' });
+  await call('browser_click', { target: '#delete' });
+  await call('browser_click', { target: '#offline' });
+  await expect.poll(read).toContain('00:00:02 · ready');
+  await call('browser_click', { target: '#next' });
+  await expect.poll(read).toContain('00:00:10 · ready');
   const video = page.video()!;
   await context.close();
   // Opposite motions cancel in a centroid. Count marker pixels that move
