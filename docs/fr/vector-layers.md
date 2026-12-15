@@ -51,7 +51,7 @@ Le périmètre extérieur d'un bâtiment doit être défini en listant les somme
 
 En spécifiant `'lines'` dans `paint.lines`, seules les routes sont rendues sous forme de lignes. Pour la propriété `heightProperty` d'un bâtiment, passez le nom d'une propriété possédant une hauteur (en mètres). Si `extrusion` est omis, le résultat est une remplissage plan.
 
-## Examinez le bâtiment sélectionné
+## Examiner le bâtiment sélectionné
 
 En passant la position sur le canevas en pixels CSS à `pickExtrusion`, vous obtenez l'ID du bâtiment visible à cet endroit. Si aucun bâtiment ne correspond, `undefined` est retourné. Dans l'exemple suivant, cliquer sur un bâtiment affiche sa hauteur dans la console.
 

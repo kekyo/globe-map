@@ -307,7 +307,7 @@ Si solo cambian la hora actual o el rango de registro fuera del mapa, puede noti
 
 ### Seleccionar las actualizaciones que afectan al mapa
 
-Se denomina tesela a un cuadrado que divide la superficie terrestre en latitud y longitud. `getTimelineTiles()` selecciona las teselas que cubren con margen la superficie terrestre visible, teniendo en cuenta la inclinación y rotación de la perspectiva. Después de crear `past` en el ejemplo de conexión, añada el siguiente código.
+Una tesela es una región rectangular de la superficie terrestre delimitada por latitudes y longitudes. `getTimelineTiles()` tiene en cuenta la inclinación y la rotación de la vista para seleccionar las teselas que cubren la superficie visible con un margen adicional. Añada el siguiente código después de crear `past` en el ejemplo de conexión.
 
 ```ts
 import { getTimelineTiles } from 'globe-map';
@@ -325,7 +325,7 @@ const offIdle = map.on('idle', updateArea);
 
 Los aviones visibles a través de la superficie terrestre se rastrean especificando sus IDs en `trackedIds`. Si no se puede restringir la región de manera segura, se puede suscribir a la configuración inicial de todo el mundo. Al cambiar el área, se obtiene una nueva lista, por lo que también se muestran los puntos que no se están moviendo.
 
-El servidor notifica los cambios que afectan a las teselas ráster y los intervalos de tiempo en suscripción. También se notifican cuando un punto sale del área o cuando la ruta cruza el área incluso si ambos extremos están fuera del área. En las correcciones y eliminaciones, se examinan las rutas antes y después del cambio. [Ejemplo de selección de destino](../../examples/timeline/server/subscriptions.ts)
+El servidor notifica los cambios que afectan a las teselas y los intervalos de tiempo de la suscripción. También envía notificaciones cuando un punto sale del área o cuando la ruta cruza el área incluso si ambos extremos están fuera del área. En las correcciones y eliminaciones, se examinan las rutas antes y después del cambio. [Ejemplo de selección de destino](../../examples/timeline/server/subscriptions.ts)
 
 Al finalizar, detenga la supervisión del mapa con `offView()` y `offIdle()`, y cierre la visualización con `past.release()`. Cuando no queden visualizaciones que utilicen un cliente de comunicación, llame a `client.release()`.
 

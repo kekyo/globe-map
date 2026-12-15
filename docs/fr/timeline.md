@@ -270,7 +270,7 @@ const past = map.getPointView(points).createTimelineDisplay(provider, {
 past.seek(2500);
 ```
 
-### Choisissez le format du résultat de lecture
+### Choisir le format des résultats de lecture
 
 `read()` retourne l'une des valeurs suivantes pour une seule requête. Si `request.time` est `null`, il s'agit du suivi le plus récent. `request.interest` concerne la zone et la plage horaires, tandis que `request.options` définit les conditions d'affichage telles que l'interpolation et la durée de validité.
 
@@ -305,9 +305,9 @@ const updating: PointTimelineSource = {
 
 Si seule l'heure la plus récente ou la plage d'enregistrement change hors de la carte, vous pouvez notifier les modifications des résultats de recherche via n'importe quel `subscribeIndex()`. L'application peut souscrire uniquement à cette notification via `past.subscribeIndex?.(listener)`.
 
-### Sélectionnez les mises à jour liées à la carte
+### Sélectionner les mises à jour qui concernent la carte
 
-On appelle tuile un carré de la surface terrestre divisé en latitude et longitude. `getTimelineTiles()` sélectionne les tuiles qui recouvrent avec une marge la surface terrestre visible, en tenant compte de l'inclinaison et de la rotation de la vue. Ajoutez le code suivant après avoir créé `past` dans l'exemple de connexion.
+Une tuile est une portion rectangulaire de la surface terrestre délimitée par des parallèles et des méridiens. `getTimelineTiles()` tient compte de l’inclinaison et de la rotation de la vue pour sélectionner les tuiles qui couvrent la surface visible avec une marge. Ajoutez le code suivant après avoir créé `past` dans l’exemple de connexion.
 
 ```ts
 import { getTimelineTiles } from 'globe-map';
@@ -329,7 +329,7 @@ Le serveur envoie des notifications pour les modifications affectant les tuiles 
 
 Pour arrêter la surveillance de la carte, utilisez `offView()` et `offIdle()` à la fin, puis fermez l'affichage avec `past.release()`. Lorsque l'affichage utilisant un client de communication n'est plus nécessaire, appelez `client.release()`.
 
-### Implémentez également le traitement d'affichage vous-même
+### Implémenter le rendu dans le fournisseur
 
 L'[implémentation External / Custom](../../examples/timeline/providers/demo-provider.ts) consiste à implémenter directement `PointTimelineProvider`. Utilisez `createDisplay(target)` pour créer un `PointTimelineRenderer` pour chaque carte, et prenez en charge la recherche horaire, la récupération, l'abonnement, ainsi que la gestion des vérifications et du cache nécessaires.
 

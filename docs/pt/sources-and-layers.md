@@ -160,7 +160,7 @@ Nos edifícios com altura estimada, uma altitude de referência comum especifica
 
 O `height` retornado por `pickBuilding` contém a altura do telhado `roofMeters` e a altura da base `baseMeters` em metros. Para edifícios com altura estimada, `estimated` é `true`. A altura configurada pode ser obtida mesmo em visualização plana. Se não houver altura válida como objeto tridimensional, `height` é omitido.
 
-### Escolha o tema e as camadas a exibir
+### Escolher o tema e as camadas a exibir
 
 O tema padrão é `'light'`. Você pode alternar para o modo escuro usando `basemap.setTheme('dark')`. Para especificar cores e largura de linha, passe o tema como um objeto. O exemplo a seguir altera as estradas para laranja com base no tema escuro e especifica as propriedades a serem usadas para nomes de locais na ordem do nome em inglês, seguido pelo nome local. Este tema também pode ser salvo como JSON.
 

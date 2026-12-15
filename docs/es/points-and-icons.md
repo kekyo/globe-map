@@ -107,7 +107,7 @@ icons.setFeatureStyles([{
 
 Si solo se sigue la posición, se omite `headingLayer`. El mapa utiliza valores interpolados en cada fotograma, por lo que también puede seguir el mismo punto entre entradas. La referencia de seguimiento son las coordenadas geográficas sobre la esfera de referencia de la Tierra. La altitud y la inclinación se pueden ajustar desde el lado de la cámara. Si se abren múltiples mapas, se puede seleccionar un destino de seguimiento por vista. Se puede desactivar con `map.setCameraTracking(null)`. Si se elimina el punto que se está siguiendo, el seguimiento no se reanuda incluso si se usa el mismo ID más tarde.
 
-## Añadir una imagen diferente y una línea de trazo a la flecha
+## Añadir a la flecha otra imagen y una línea de referencia
 
 La posición fija en el mapa dentro de una imagen se denomina ancla. En el siguiente ejemplo, se coloca una pequeña flecha a 36 píxeles a la derecha del centro de cada flecha, y ambas se conectan con una línea. Dado que la ancla es el extremo inferior de la imagen principal, al rotar la imagen principal, el punto de inicio de la línea también se mueve. El método de especificación es el mismo tanto si se usa la misma imagen dos veces como si se registran imágenes distintas.
 
@@ -130,7 +130,7 @@ icons.updateLinkedImage('pointer', {
 
 También se pueden especificar interpolaciones distintas para la distancia (`distance`) y la opacidad (`opacity`). Para establecer el origen en el ancla del padre, pase `origin: { at: 'anchor' }`; para establecer otro subimagen como padre, pase `origin: { image: 'pointer', at: 'center' }`. La distancia y el ancho de línea están en las mismas unidades que `sizeUnit` de la capa.
 
-Para cambiar el tamaño de la imagen hija, use `icons.updateLinkedImage('pointer', { width: 18, height: 18 })`. En imágenes con línea de líder, el grosor de la línea también puede modificarse mediante `leaderLineWidth`. Aunque se cambien el tamaño de la imagen y el grosor de la línea, se mantiene la distancia entre padre e hijo y la rotación en curso.
+Para cambiar el tamaño de la imagen hija, use `icons.updateLinkedImage('pointer', { width: 18, height: 18 })`. En imágenes con línea de referencia, el grosor de la línea también puede modificarse mediante `leaderLineWidth`. Aunque se cambien el tamaño de la imagen y el grosor de la línea, se mantiene la distancia entre padre e hijo y la rotación en curso.
 
 Se renderizan primero las imágenes con un valor `order` más pequeño. La imagen principal es 0 y las líneas están detrás de las imágenes de ambos extremos. Los modos de visualización del padre y del hijo pueden seleccionarse por separado. `surface` dibuja las imágenes siguiendo la superficie terrestre. Tanto `billboard` como `billboard-perspective` se dibujan paralelos a la pantalla, pero el último refleja la dirección de la imagen según la perspectiva de la cámara desde cada punto. Cuando se desea colocar texto o símbolos diferentes para cada punto, se especifican las imágenes en las imágenes secundarias con la forma `featureImages: [{ id: 'vehicle', image: arrow }]`. Con `icons.setLinkedImages([])` se eliminan conjuntamente las imágenes secundarias y las líneas.
 
@@ -152,7 +152,7 @@ icons.setDistanceFade({
 
 En este ejemplo, los puntos dentro de 8 500 m de la cámara se muestran con la opacidad original, a la mitad a 9 250 m y transparentes a 10 000 m o más. Solo `vehicle` comienza a desvanecerse a partir de 4 250 m y desaparece a los 5 000 m.
 
-La distancia incluye la diferencia de elevación entre la cámara y el punto. Cuando la cámara o el punto se mueven, la opacidad cambia según la posición de renderizado en cada vista. Las imágenes secundarias y las líneas de trazo que pertenecen al mismo punto también se multiplican por el mismo coeficiente de opacidad correspondiente. Se puede desactivar el desvanecimiento por distancia con `icons.setDistanceFade(null)`.
+La distancia incluye la diferencia de elevación entre la cámara y el punto. Cuando la cámara o el punto se mueven, la opacidad cambia según la posición de renderizado en cada vista. Las imágenes secundarias y las líneas de referencia que pertenecen al mismo punto también se multiplican por el mismo coeficiente de opacidad correspondiente. Se puede desactivar el desvanecimiento por distancia con `icons.setDistanceFade(null)`.
 
 ## Dibuja texto a lo largo de una línea
 

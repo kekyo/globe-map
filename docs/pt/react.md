@@ -89,7 +89,7 @@ window.addEventListener('pagehide', (event) => {
 
 Use `value={data}` para passar ao Provider os dados com as fontes registradas. Quando `onMapChange` receber o mapa pronto, adicione as camadas para iniciar o carregamento dos blocos na área visível. Se o aplicativo criou `data`, ele deve liberar os dados depois que todas as vistas que os utilizam forem fechadas. Se você omitir `value`, como no primeiro exemplo, o Provider fará a liberação. [Blocos e atribuição](./sources-and-layers.md) · [createRoot do React](https://react.dev/reference/react-dom/client/createRoot)
 
-## Colocar dois globos terrestres na mesma página
+## Colocar dois mapas na mesma página
 
 Ao colocar duas vistas sob um único Provider, é possível compartilhar a fonte enquanto seleciona perspectivas e camadas distintas. No exemplo acima, para exibir o mesmo bloco de mapa em ambas as vistas, adicione uma camada que referencia o mesmo `osm` no `onMapChange` de cada vista. Se também deseja separar os dados geográficos, envolva cada vista com um Provider diferente.
 
@@ -153,7 +153,7 @@ Para operar a partir de ferramentas fora do mapa, utilize `onMapChange`.
 O argumento é `GlobeMap` quando o mapa está pronto e `null` quando deve ser liberado.
 A destruição do mapa é realizada por `GlobeView`.
 
-## Receba atualizações de pontos
+## Receber atualizações dos pontos
 
 `usePointState` subscreve alterações em itens especificados entre os pontos exibidos naquele `GlobeView`. Quando reproduzindo momentos diferentes em duas telas, retorna a posição e os atributos de cada momento.
 Ao especificar `height`, é possível obter também a altura refletindo o relevo e as correções selecionados para essa vista.

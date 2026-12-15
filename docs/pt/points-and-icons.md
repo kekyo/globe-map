@@ -65,7 +65,7 @@ Adicionar `current` aos itens de assinatura também envia alterações nas coord
 
 Os nomes dos pontos e suas coordenadas são compartilhados entre as vistas. As cores e orientações são configuradas por camada. `icons.setStyle(...)` altera os valores padrão da camada, enquanto `setFeatureStyles(...)` adiciona configurações apenas aos pontos especificados. Use `getFeatureStyle(id)` para ler os valores em uso e `clearFeatureStyles([id])` para restaurar os pontos ao seu estado de exibição padrão.
 
-## Atualize as coordenadas em conjunto
+## Atualizar as coordenadas em conjunto
 
 Ao aplicar alterações distintas a múltiplos pontos, passe uma lista com o ID e os itens desejados para cada ponto para `points.updateMany(...)`. O próximo exemplo atualiza simultaneamente a latitude e longitude de um veículo de ronda e a altura do seu depósito.
 
@@ -107,7 +107,7 @@ icons.setFeatureStyles([{
 
 Ao seguir apenas a posição, omita o `headingLayer`. Como o mapa utiliza valores interpolados em cada quadro, é possível seguir o mesmo ponto entre entradas de entrada. A referência para o seguimento é a latitude e longitude na esfera de referência da Terra. A altitude e a inclinação podem ser ajustadas do lado da câmera. Se houver múltiplos mapas abertos, é possível selecionar um alvo de seguimento para cada vista. O seguimento pode ser desativado com `map.setCameraTracking(null)`. Ao remover o ponto que está sendo seguido, o seguimento não será retomado mesmo que o mesmo ID seja usado posteriormente.
 
-## Adicionar outra imagem e uma linha de traço à seta
+## Adicionar outra imagem e uma linha de chamada à seta
 
 A posição fixa no mapa dentro da imagem é chamada de âncora. No próximo exemplo, uma pequena seta é posicionada a 36 pixels à direita do centro de cada seta, e ambas são conectadas por uma linha. Como a borda inferior da imagem principal é a âncora, o ponto de início da linha também se move quando a imagem principal é girada. O método de especificação é o mesmo tanto quando a mesma imagem é usada duas vezes quanto quando imagens diferentes são registradas.
 
@@ -130,7 +130,7 @@ O `bearing` é a direção em que o filho é posicionado em relação ao pai, e 
 
 É possível especificar interpolações distintas para a distância (`distance`) e a opacidade (`opacity`). Para usar o âncora do pai como origem, passe `origin: { at: 'anchor' }`; para usar uma imagem secundária como pai, passe `origin: { image: 'pointer', at: 'center' }`. A distância e a largura da linha estão na mesma unidade que o `sizeUnit` da camada.
 
-Para alterar o tamanho da imagem filha, use `icons.updateLinkedImage('pointer', { width: 18, height: 18 })`. Em imagens com linha de liderança, a espessura da linha também pode ser alterada com `leaderLineWidth`. Ao alterar o tamanho da imagem e a espessura da linha, a distância entre pai e filho e a rotação em andamento são mantidas.
+Para alterar o tamanho da imagem filha, use `icons.updateLinkedImage('pointer', { width: 18, height: 18 })`. Em imagens com linha de chamada, a espessura da linha também pode ser alterada com `leaderLineWidth`. Ao alterar o tamanho da imagem e a espessura da linha, a distância entre pai e filho e a rotação em andamento são mantidas.
 
 A renderização começa pelas imagens com `order` menor. A imagem principal tem ordem 0, enquanto as linhas ficam atrás das imagens nas extremidades. Os modos de exibição do pai e do filho podem ser selecionados individualmente. `surface` desenha as imagens seguindo a superfície do terreno. Tanto `billboard` quanto `billboard-perspective` desenham as imagens paralelas à tela, sendo que o último reflete a direção da imagem conforme a orientação vista pela câmera de cada ponto. Ao colocar caracteres ou símbolos diferentes para cada ponto, especifique as imagens nas imagens secundárias na forma `featureImages: [{ id: 'vehicle', image: arrow }]`. Use `icons.setLinkedImages([])` para remover simultaneamente as imagens secundárias e as linhas.
 
@@ -152,7 +152,7 @@ icons.setDistanceFade({
 
 Neste exemplo, os pontos dentro de 8 500 m da câmera são exibidos com a opacidade original, ficam com metade da opacidade a 9 250 m e tornam-se transparentes a partir de 10 000 m. Apenas o `vehicle` começa a ficar mais transparente a partir de 4 250 m e desaparece completamente a 5 000 m.
 
-A distância inclui a diferença de altitude entre a câmera e o ponto. Quando a câmera ou o ponto se movem, a opacidade varia conforme a posição durante a renderização em cada vista. Imagens secundárias e linhas de traço pertencentes ao mesmo ponto também têm o mesmo coeficiente de opacidade aplicado. A desativação do fade baseado em distância pode ser feita com `icons.setDistanceFade(null)`.
+A distância inclui a diferença de altitude entre a câmera e o ponto. Quando a câmera ou o ponto se movem, a opacidade varia conforme a posição durante a renderização em cada vista. Imagens secundárias e linhas de chamada pertencentes ao mesmo ponto também têm o mesmo coeficiente de opacidade aplicado. A desativação do fade baseado em distância pode ser feita com `icons.setDistanceFade(null)`.
 
 ## Escrever texto ao longo de uma linha
 

@@ -160,7 +160,7 @@ Pour les bâtiments dont la hauteur est estimée, une altitude de référence co
 
 La propriété `height` retournée par `pickBuilding` contient la hauteur du toit `roofMeters` et la hauteur de la base `baseMeters` en mètres. Pour les bâtiments dont la hauteur du toit a été interpolée, `estimated` est `true`. La hauteur configurée peut également être obtenue en vue plane. Si aucune hauteur valide n'est disponible en tant que volume, `height` est omis.
 
-### Choisir un thème et une couche à afficher
+### Choisir le thème et les couches à afficher
 
 Le thème par défaut est `'light'`. Vous pouvez passer au thème sombre avec `basemap.setTheme('dark')`. Pour spécifier des couleurs ou des largeurs de ligne, passez le thème sous forme d'objet. L'exemple suivant, basé sur le thème sombre, colore les routes en orange et spécifie les attributs à utiliser pour les noms de lieux dans l'ordre du nom anglais puis du nom local. Ce thème peut également être sauvegardé au format JSON.
 

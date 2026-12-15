@@ -35,7 +35,7 @@ const stop = layers.subscribe(showLayers);
 // Appelez stop() lorsque vous fermez la liste.
 ```
 
-## Destination d'importation
+## Modules à importer
 
 | Destination d'importation | API publique principal |
 | --- | --- |

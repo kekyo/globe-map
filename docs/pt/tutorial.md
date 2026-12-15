@@ -327,7 +327,7 @@ Ao liberar o mapa com `pagehide`, chame `stopCredits()` antes de `controls.relea
 
 ---
 
-## Executando o exemplo OSM do repositório
+## Executar o exemplo de OSM do repositório
 
 O repositório do globe-map contém um exemplo de código completo para exibir o OpenStreetMap.
 Clone o repositório e execute o seguinte comando na raiz do repositório.

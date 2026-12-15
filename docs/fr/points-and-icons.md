@@ -107,7 +107,7 @@ icons.setFeatureStyles([{
 
 Pour suivre uniquement la position, omettez `headingLayer`. La carte utilise des valeurs interpolées à chaque image, ce qui permet de suivre le même point entre les entrées. La référence de suivi est la latitude et la longitude sur la sphère de référence de la Terre. L'altitude et l'inclinaison peuvent être ajustées du côté de la caméra. Si plusieurs cartes sont ouvertes, vous pouvez choisir une cible de suivi par vue. Vous pouvez désactiver le suivi avec `map.setCameraTracking(null)`. Si vous supprimez le point en cours de suivi, le suivi ne reprendra pas même si vous utilisez le même ID plus tard.
 
-## Ajouter une autre image et une ligne de tiret à la flèche
+## Ajouter une image et un trait de rappel à la flèche
 
 La position fixe dans l'image par rapport à la carte s'appelle un ancre. Dans l'exemple suivant, une petite flèche est placée à 36 pixels à droite du centre de chaque flèche, et les deux sont reliées par une ligne. Comme l'ancre est fixée au bas de l'image principale, le point de départ de la ligne se déplace lorsque l'image principale tourne. La méthode de spécification est la même que si l'on utilise la même image deux fois ou si l'on enregistre des images distinctes.
 
@@ -130,7 +130,7 @@ Le `bearing` indique l'orientation du fils par rapport au parent, tandis que le 
 
 Vous pouvez également spécifier des interpolations distinctes pour la distance (`distance`) et l'opacité (`opacity`). Pour utiliser l'ancrage du parent comme origine, passez `origin: { at: 'anchor' }`, et pour utiliser une sous-image différente comme parent, passez `origin: { image: 'pointer', at: 'center' }`. La distance et la largeur de ligne sont dans la même unité que `sizeUnit` de la couche.
 
-Pour modifier la taille de l'image enfant, utilisez `icons.updateLinkedImage('pointer', { width: 18, height: 18 })`. Pour les images avec une ligne de leader, l'épaisseur de la ligne peut également être modifiée via `leaderLineWidth`. Même en modifiant la taille de l'image et l'épaisseur de la ligne, la distance entre l'image parente et l'enfant ainsi que la rotation en cours sont conservées.
+Pour modifier la taille de l'image enfant, utilisez `icons.updateLinkedImage('pointer', { width: 18, height: 18 })`. Pour les images avec un trait de rappel, l'épaisseur de la ligne peut également être modifiée via `leaderLineWidth`. Même en modifiant la taille de l'image et l'épaisseur de la ligne, la distance entre l'image parente et l'enfant ainsi que la rotation en cours sont conservées.
 
 Les images sont dessinées par ordre croissant de `order`. L’image principale a la valeur 0. Les traits passent derrière les images à leurs deux extrémités. Vous pouvez choisir séparément le mode d’affichage des images parentes et enfants. Le mode `surface` plaque l’image sur le sol. Les modes `billboard` et `billboard-perspective` la dessinent parallèlement à l’écran. Le second tient compte de la direction de la caméra vue depuis chaque point pour orienter l’image. Pour placer des caractères ou des symboles différents à chaque point, utilisez `featureImages: [{ id: 'vehicle', image: arrow }]` sur l’image secondaire. Appelez `icons.setLinkedImages([])` pour retirer toutes les images secondaires et leurs traits.
 
@@ -152,7 +152,7 @@ icons.setDistanceFade({
 
 Jusqu’à 8 500 m de la caméra, les points conservent leur opacité initiale. À 9 250 m, elle est réduite de moitié. À partir de 10 000 m, les points sont entièrement transparents. Seul le point `vehicle` commence à s’estomper dès 4 250 m et disparaît à 5 000 m.
 
-La distance inclut également la différence d'altitude entre la caméra et le point. Lorsque la caméra ou le point se déplace, l'opacité varie en fonction de la position de rendu dans chaque vue. Les sous-images et les lignes de tiroir appartenant au même point sont également multipliées par le même coefficient d'opacité. Vous pouvez désactiver le défilement basé sur la distance avec `icons.setDistanceFade(null)`.
+La distance inclut également la différence d'altitude entre la caméra et le point. Lorsque la caméra ou le point se déplace, l'opacité varie en fonction de la position de rendu dans chaque vue. Les sous-images et les traits de rappel appartenant au même point sont également multipliées par le même coefficient d'opacité. Vous pouvez désactiver le défilement basé sur la distance avec `icons.setDistanceFade(null)`.
 
 ## Afficher du texte le long d'une ligne
 

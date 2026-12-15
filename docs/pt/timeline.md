@@ -270,7 +270,7 @@ const past = map.getPointView(points).createTimelineDisplay(provider, {
 past.seek(2500);
 ```
 
-### Escolha o formato do resultado da leitura
+### Escolher o formato do resultado da leitura
 
 `read()` retorna um dos seguintes para uma única solicitação. Se `request.time` for `null`, é o mais recente. `request.interest` é a região e o intervalo de tempo, e `request.options` são as condições de exibição como interpolação e validade.
 
@@ -305,9 +305,9 @@ O `subscribe()` inicia a subscrição antes da primeira leitura. O emissor deve 
 
 Quando apenas o horário mais recente ou o intervalo de registro mudarem fora do mapa, qualquer `subscribeIndex()` pode notificar sobre as alterações nos resultados da pesquisa. O aplicativo pode assinar apenas essa notificação usando `past.subscribeIndex?.(listener)`.
 
-### Selecione as atualizações relacionadas ao mapa
+### Selecionar as atualizações que afetam o mapa
 
-Um bloco de mapa é chamado de tile e consiste em um quadrado da superfície terrestre dividido por latitude e longitude. O `getTimelineTiles()` seleciona os blocos que cobrem a superfície terrestre visível com margens, considerando a inclinação e rotação da perspectiva. Após criar o `past` no exemplo de conexão, adicione o código a seguir.
+Um bloco de mapa é uma área retangular da superfície terrestre delimitada por latitudes e longitudes. `getTimelineTiles()` leva em conta a inclinação e a rotação da vista para selecionar os blocos que cobrem a superfície visível com uma margem. Adicione o código a seguir depois de criar `past` no exemplo de conexão.
 
 ```ts
 import { getTimelineTiles } from 'globe-map';
@@ -329,7 +329,7 @@ O servidor notifica alterações que afetam os blocos de mapa e intervalos de te
 
 Ao final, pare a monitorização do mapa com `offView()` e `offIdle()`, e feche a visualização com `past.release()`. Quando não houver mais visualizações que utilizem o cliente de comunicação, chame `client.release()`.
 
-### Implemente também o processamento de visualização
+### Implementar a renderização no provedor
 
 A [implementação de External / Custom](../../examples/timeline/providers/demo-provider.ts) implementa diretamente o `PointTimelineProvider`. Com `createDisplay(target)`, cria um `PointTimelineRenderer` para cada mapa, assumindo a responsabilidade pela pesquisa temporal, obtenção, subscrição e gestão da verificação e do cache necessários.
 

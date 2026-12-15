@@ -102,7 +102,7 @@ La combinación de la URL y `cacheKey` identifica las imágenes reutilizables. S
 
 | Objetivo de la carga | Operación de fuentes ráster |
 | --- | --- |
-| Recuperarse de errores de comunicación | Recuperar las teselas ráster fallidos necesarios para la visualización con `retry()` |
+| Recuperarse de errores de comunicación | Volver a solicitar con `retry()` las teselas necesarias que no se pudieron cargar |
 | Recargar las imágenes del momento actual desde la fuente | `reload()` descarta la imagen actual y actualiza el caché HTTP |
 | Vacía el caché de las imágenes cargadas | `clearCache('all')` descarta las imágenes de todos los momentos. Si se omite el argumento, el objetivo será el momento actual |
 
@@ -160,7 +160,7 @@ En los edificios con altura estimada, se utiliza la altura de referencia común 
 
 El `height` devuelto por `pickBuilding` contiene la altura del tejado `roofMeters` y la altura de la base `baseMeters` en metros. En los edificios con altura estimada, `estimated` es `true`. También se puede obtener la altura configurada en la vista plana. Si no hay una altura válida como entidad tridimensional, `height` se omite.
 
-### Seleccionar el tema y la capa a mostrar
+### Seleccionar el tema y las capas visibles
 
 El tema predeterminado es `'light'`. Se puede cambiar a oscuro con `basemap.setTheme('dark')`. Para especificar colores y anchos de línea, pase el tema como objeto. El siguiente ejemplo basa el tema en oscuro, pone las carreteras en naranja y especifica las propiedades para los nombres de lugares en orden: nombre en inglés, nombre local. Este tema también se puede guardar como JSON.
 
@@ -196,7 +196,7 @@ const roads = map.addLayer({
 });
 ```
 
-`roads.setState({ visible: false })` oculta solo las carreteras. Al pintar áreas individualmente, especifique `fill`; al colocar imágenes únicas en puntos, especifique `icons`. El mapa base y las capas individuales comparten la obtención de teselas ráster de la misma fuente.
+`roads.setState({ visible: false })` oculta solo las carreteras. Al pintar áreas individualmente, especifique `fill`; al colocar imágenes únicas en puntos, especifique `icons`. El mapa base y las capas individuales comparten las solicitudes de teselas de la misma fuente.
 
 ### Consultar los atributos de las entidades cargadas
 
@@ -218,7 +218,7 @@ Para controlar individualmente la forma de renderizar los caracteres, cree imág
 
 Con `osm.getState()` se puede verificar si está en proceso de carga mediante `loading` y el contenido del error mediante `error`. Una vez que la comunicación se restablezca, llamar a `osm.retry()` volverá a cargar las teselas y las configuraciones de distribución necesarias para la visualización que fallaron en su obtención.
 
-`basemap.pickBuilding({ x, y })` selecciona edificios a partir de las coordenadas de píxeles CSS en el lienzo. El `footprintId` del valor de retorno identifica individualmente la huella de cada edificio incluido en la tesela ráster. Si la huella es la misma, se devuelve el mismo ID independientemente de si se selecciona el techo, el lateral o la vista plana. En patios interiores o zonas sin edificios, se devuelve `undefined`.
+`basemap.pickBuilding({ x, y })` selecciona edificios a partir de las coordenadas de píxeles CSS en el lienzo. El `footprintId` del valor de retorno identifica individualmente la huella de cada edificio incluido en la tesela vectorial. Si la huella es la misma, se devuelve el mismo ID independientemente de si se selecciona el techo, el lateral o la vista plana. En patios interiores o zonas sin edificios, se devuelve `undefined`.
 
 En algunos teselas, las formas exteriores de múltiples entidades geográficas se agrupan en una sola entidad. En ese caso, cada forma exterior tiene un `footprintId` diferente, mientras que el `id` y las atribuciones de la entidad original son comunes. Para consultar las atribuciones originales, pase `sourceLayer` e `id` a `getFeature()`. Las edificaciones divididas en teselas de distribución adyacentes reciben un ID de forma exterior distinto por tesela.
 

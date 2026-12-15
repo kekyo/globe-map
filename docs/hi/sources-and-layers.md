@@ -86,7 +86,7 @@ canvas.after(toggle);
 
 लेयरों को बाद में पुनर्व्यवस्थित करने के लिए `map.moveLayer('base-tiles', 'square-fill')` का उपयोग करें। कई लेयर एक ही सोर्स का उपयोग कर सकते हैं। सोर्स को हटाने के समय, उसे संदर्भित करने वाले लेयरों को प्रत्येक व्यू में `map.removeLayer(...)` से हटाएं और फिर `data.removeSource(...)` को कॉल करें।
 
-## अलग-अलग समय के छवियों पर स्विच करें
+## अलग-अलग समय की छवियाँ दिखाएँ
 
 जब मानचित्र समय के अनुसार बारिश के बादलों की तरह बदलते हुए छवियों को प्रसारित करता है, तो `raster-xyz` सोर्स के `setContext` का उपयोग करके मौजूदा लेयर का उपयोग करते हुए छवियों को स्विच किया जा सकता है। अगला उदाहरण यह है जब प्रसारण स्रोत `/rain/{time}/{z}/{x}/{y}.png` फॉर्मेट में छवियों को उपलब्ध कराता है।
 
@@ -148,7 +148,7 @@ OpenStreetMap के आधिकारिक टाइल का उपयो�
 
 इमारतें दिखाने का डिफ़ॉल्ट मोड `"extruded"` है। हर समूह के लिए कैमरे से दूरी और इमारतों की ऊँचाई के आधार पर तय होता है कि उसे 3D में दिखाना है या नहीं। परछाइयाँ चालू हों तो उनकी लंबाई भी देखी जाती है। समान ऊँचाई वाली इमारतों में सीधे नीचे देखने पर स्क्रीन के केंद्र के पास की इमारतें पहले 3D में दिखती हैं और तिरछा देखने पर सामने वाली। नक्शा पैन करने पर नई स्थिति के लिए फिर से गणना होती है।
 
-Buildings far away that appear small in height and shadow on the screen, or buildings that cannot fit in the memory available for 3D display, are drawn with only their outline on the ground surface. Both display modes can be selected using `pickBuilding`.
+दूर की जिन इमारतों की ऊँचाई और छाया स्क्रीन पर बहुत छोटी दिखती हैं, उनकी केवल रूपरेखा ज़मीन पर खींची जाती है। जिन इमारतों को 3D में दिखाने के लिए उपलब्ध मेमोरी पर्याप्त नहीं है, वे भी इसी तरह दिखती हैं। दोनों तरह के दृश्य में आप `pickBuilding` से इमारत चुन सकते हैं।
 
 सभी इमारतों को समतल रूप से प्रदर्शित करने के लिए, लेयर बनाने के समय `buildingMode: "flat"` निर्दिष्ट करें या `basemap.setBuildingMode("flat")` कॉल करें। दोनों ही आंगन को छोड़कर इमारतों के बाहरी रूप को पृष्ठभूमि पर रेंडर करते हैं। `basemap.setBuildingMode("extruded")` के साथ इसे त्रि-आयामी प्रदर्शन में वापस लाया जा सकता है।
 
@@ -160,9 +160,9 @@ OSM डेमो के समान अनुमानित प्रदर्
 
 `pickBuilding` द्वारा वापस ली गई `height` में, उस इमारत की छत की ऊंचाई `roofMeters` और आधार की ऊंचाई `baseMeters` मीटर में दी गई है। यदि छत की ऊंचाई को इंटरपोलेट (interpolate) की गई इमारत है, तो `estimated` `true` है। समतल प्रदर्शन में भी निर्धारित ऊंचाई प्राप्त की जा सकती है। यदि त्रि-आयामी रूप से मान्य ऊंचाई नहीं है, तो `height` छोड़ दिया जाता है।
 
-### थीम और प्रदर्शित करने वाले लेयर चुनें
+### थीम और दिखाई जाने वाली लेयर चुनें
 
-The default theme is `'light'`. You can switch to dark using `basemap.setTheme('dark')`. To specify colors and line widths, pass the theme as an object. The following example sets roads to orange based on dark, and specifies attributes for place names in the order of English name, then local name. This theme can also be saved as JSON.
+डिफ़ॉल्ट थीम `'light'` है। गहरे रंगों के लिए `basemap.setTheme('dark')` का इस्तेमाल करें। रंग और रेखा की चौड़ाई तय करने के लिए थीम को ऑब्जेक्ट के रूप में दें। अगला उदाहरण डार्क थीम में सड़कों को नारंगी रंग देता है। जगहों के नाम दिखाने के लिए पहले अंग्रेज़ी नाम और फिर स्थानीय नाम वाले फ़ील्ड का इस्तेमाल होता है। इस थीम को JSON के रूप में भी सहेजा जा सकता है।
 
 ```ts
 basemap.setTheme({

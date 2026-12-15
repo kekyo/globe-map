@@ -70,7 +70,7 @@ map.setQuality({ maxPixelRatio: 1, textureFiltering: 'trilinear' });
 
 `createGlobeData({ wasm: 'auto' })` में अगर ब्राउज़र SIMD का समर्थन करता है, यानी एक निर्देश से कई मानों पर काम कर सकता है, तो `'simd'` चुना जाता है। अन्यथा `'scalar'` चुना जाता है। डिफ़ॉल्ट मान `'auto'` है। इस डेटा का इस्तेमाल करने वाले हर व्यू में चुना गया मोड `map.getRenderingInfo().wasm` से देख सकते हैं।
 
-`antialias` (which suppresses jagged edges) is specified in the `options` of `data.createGlobeMap(canvas, options)`. It is applied when the canvas first acquires a WebGL2 context. The `OES_shader_multisample_interpolation` extension is required for globe-map's multisample rendering. The tutorial specifies `antialias: false`. [WebGL Extension Specifications](https://registry.khronos.org/webgl/extensions/OES_shader_multisample_interpolation/) · [Globe Initialization Options](../../globe-map/src/types.ts)
+किनारों का दाँतेदारपन कम करने के लिए `data.createGlobeMap(canvas, options)` के `options` में `antialias` सेट करें। यह सेटिंग तब लागू होती है जब कैनवस पहली बार WebGL2 कॉन्टेक्स्ट प्राप्त करता है। globe-map में मल्टीसैंपल रेंडरिंग के लिए `OES_shader_multisample_interpolation` एक्सटेंशन की ज़रूरत होती है। ट्यूटोरियल में `antialias: false` इस्तेमाल किया गया है। [WebGL एक्सटेंशन का विनिर्देश](https://registry.khronos.org/webgl/extensions/OES_shader_multisample_interpolation/) · [ग्लोब शुरू करने के विकल्प](../../globe-map/src/types.ts)
 
 ## एक जैसी परिस्थितियों में रेंडरिंग का प्रदर्शन मापें
 

@@ -272,7 +272,7 @@ past.seek(2500);
 
 ### 选择读取结果的格式
 
-`read()` 针对单个请求返回以下任一结果：若 `request.time` 为 `null`，则为最新追踪；`request.interest` 表示目标区域与时段，`request.options` 表示插值、有效期等显示条件。
+`read()` 会针对每个请求返回下列结果之一。若 `request.time` 为 `null`，则持续跟踪最新状态。`request.interest` 指定目标区域和时间段，`request.options` 指定插值、有效期等显示条件。
 
 | 格式 | 数据提供方返回内容 | 演示中的选项 |
 | --- | --- | --- |
@@ -307,7 +307,7 @@ const updating: PointTimelineSource = {
 
 ### 选择与地图相关的更新
 
-将地表按纬度和经度划分为正方形区域称为瓦片。`getTimelineTiles()` 会考虑视角的倾斜和旋转，选择覆盖可见地表并带有边距的瓦片。在创建 `past` 的连接示例后，请添加以下代码。
+用经纬线将地表划分成的矩形区域称为瓦片。`getTimelineTiles()` 会考虑视角的倾斜和旋转，选取足以覆盖可见地表并留有余量的瓦片。在连接示例中创建 `past` 后，添加以下代码。
 
 ```ts
 import { getTimelineTiles } from 'globe-map';
