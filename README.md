@@ -155,7 +155,7 @@ For step-by-step instructions, see the [tutorial](./docs/en/tutorial.md).
 Open the [demo gallery](https://kekyo.github.io/globe-map/) to try both examples in your browser. The heading on each control panel shows the version of globe-map in use.
 
 - [OpenStreetMap](https://kekyo.github.io/globe-map/osm/) lets you navigate the globe and choose a mountain to explore its terrain.
-- [Many icons](https://kekyo.github.io/globe-map/many-icons/) lets you move between 1 and 100,000 arrows around the area. Switch basemaps, compare coordinate update methods, draw leader lines, and follow a moving arrow. [Controls and measurements (in Japanese)](./examples/many-icons/README_ja.md)
+- [Many icons](https://kekyo.github.io/globe-map/many-icons/) lets you move between 1 and 100,000 arrows around the area. Switch basemaps, compare coordinate update methods, draw leader lines, and follow a moving arrow. [Controls and measurements](./examples/many-icons/README.md)
 
 To run the demos locally, run `npm ci` and then `npm run build` at the repository root. Start OpenStreetMap with `npm run dev` or Many icons with `npm run dev --workspace=examples/many-icons`.
 
