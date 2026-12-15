@@ -48,11 +48,11 @@ Under “Renderer”, you can adjust the rendering resolution, pixel ratio limit
 
 These measurements were taken with version 0.2.0, before the fixes to paths and labels. The demo displayed tiles served by OSM and sent all points' longitudes and latitudes in a coordinate batch 10 times per second. The table compares rendering FPS with the number of full updates actually completed per second.
 
-| Points | Raster FPS | Raster updates/s | Dark vector FPS | Dark vector updates/s |
-| -----: | ---------: | ---------------: | --------------: | --------------------: |
-| 10,000 | 49.1 | 10.0 | 49.0 | 10.0 |
-| 50,000 | 31.8 | 10.0 | 29.7 | 10.0 |
-| 100,000 | 14.0 | 9.2 | 13.0 | 8.9 |
+|  Points | Raster FPS | Raster updates/s | Dark vector FPS | Dark vector updates/s |
+| ------: | ---------: | ---------------: | --------------: | --------------------: |
+|  10,000 |       49.1 |             10.0 |            49.0 |                  10.0 |
+|  50,000 |       31.8 |             10.0 |            29.7 |                  10.0 |
+| 100,000 |       14.0 |              9.2 |            13.0 |                   8.9 |
 
 The measurements were taken on December 11, 2026, using Chromium 154.0.8037.0 on Linux, a Core i9-9980XE, and a GeForce GTX 1660 Ti. The viewport was 960 × 540 pixels at a pixel ratio of 1 and a refresh rate of 50 Hz. Wasm used SIMD. “Fit fleet” set the camera to look straight down from 6,500 m with all points in view.
 
