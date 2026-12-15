@@ -10,48 +10,46 @@
 
 ---
 
-[(English language is here)](./README.md)
+[English](./README.md) · [العربية](./README_ar.md) · [Español](./README_es.md) · [Français](./README_fr.md) · [हिन्दी](./README_hi.md) · 日本語 · [한국어](./README_ko.md) · [Português](./README_pt.md) · [Русский](./README_ru.md) · [简体中文](./README_zh-CN.md)
 
 ## これは何？
 
 ブラウザに3D地球儀を表示する JavaScript ライブラリです。
 地球から離れた位置に視点を置く外射図法 (vertical near-sided perspective) で、地表を真上からも斜めからも眺められます。
-端的に言えば、Google Earthのような地球儀のビューを表示出来ます。
+Google Earth のように地球儀を表示できます。
 
-globe-map を使うと、HTML+JavaScriptでアプリの画面に地球儀を簡単に表示できます。
-マウスインタラクションで、地球儀の緯経度の移動・ズーム・回転を直感的に操作出来ます。
-地表に画像タイル、道路、建物、地点のアイコンを重ねることも出来ます。
+globe-map を使うと、HTML と JavaScript でアプリの画面に地球儀を簡単に表示できます。
+マウスで直感的に操作でき、表示する経度や緯度を変えたり、ズームや回転をしたりできます。
+地表には画像タイル、道路、建物、地点のアイコンを重ねられます。
 
-もちろん、OpenStreetMap の地図をそのまま表示することもできます:
+OpenStreetMap の地図もそのまま表示できます。
 
 ![東アジアを中心にした地球儀。日本列島と東南アジアの島々が見える。](./images/openstreetmap-globe.png)
 
-[地図データ © OpenStreetMap contributors](https://www.openstreetmap.org/copyright) 
+[地図データ © OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
 
 ![名古屋駅の線路と周辺の街路を、左に画像タイル、右にベクタータイルで表示した比較](./images/openstreetmap-raster-vector.png)
 
 [地図データ © OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
 
-globe-map は、地物位置にアイコンを配置したり、道路や建物を描画したりと、GISで想定される様々な表現を手軽に実現できます。
-加えて、globe-map はタイムライン管理を行うこともでき、過去に遡って地図を再現させることもできます。
+地物の位置にアイコンを配置したり、道路や建物を描いたりと、地理情報システム（GIS）で想定されるさまざまな表現を手軽に実現できます。
+タイムラインに地点の移動を記録して、過去の地図を再現することもできます。
 
-[**このページで、ライブデモを確認できます**](https://kekyo.github.io/globe-map/)
+[ブラウザでデモを試す](https://kekyo.github.io/globe-map/)
 
-一般的に、地図描画ライブラリが「イミュータブル」なAPIを採用するのに対し、 globe-map のAPIは「命令的」です。
-これは、描画要素を高速に変更できるようにするためです。
-例えば、座標を変更したり、色などの表示属性を変更したり、アニメーション補間を簡単に実装できて、高速であり低コストです。
+多くの地図描画ライブラリはイミュータブルな API を採用しています。globe-map は描画要素を素早く変更できるように、命令的な API を採用しています。
+座標の変更、色などの表示属性の変更、アニメーションの補間を簡単に実装でき、処理の負荷も抑えられます。
 
 ### 特徴
 
 - JavaScript / WebGL2 / WebAssembly を使用し、ChromiumやFirefoxなどのモダンブラウザ上で動作します。
-- NPMパッケージとして提供され、TypeScriptの型定義を含みます。
-  あなたのウェブアプリケーションに、最小のコード記述だけで、すぐに使える地図ビューアーを組み込めます。
+- npm パッケージには TypeScript の型定義が含まれます。少ないコードでウェブアプリに地図ビューアーを組み込めます。
 - 地面、道路、建物を別々の層（レイヤー）に描き、重ね順や不透明度を変更できます。
-- 標高データから地形の起伏を描いたり、建物は高さに応じて立体表示でき、クリックした建物の ID を取得できます。
+- 標高データから地形の起伏を描き、建物を高さに応じて立体表示できます。建物をクリックすると、その ID を取得できます。
 - 地点のアイコンは画面に正対させたり、地表に沿わせたりできます。道路や航路に沿って文字を配置することもできます。
-- ラスタータイル画像に基づく地図を地平面に描画できます。また、ベクタータイルに基づく地図を直接描画することもできます。
+- 地表にラスタータイルの地図画像を貼ったり、ベクタータイルから直接地図を描いたりできます。
 - ドラッグやホイールで視点を動かし、画面で指した地表の経緯度と高さを取得できます。
-- Experimental: タイムラインを管理できます。座標点移動を情報として蓄積して、時間を指定して表示を再現させたりすることができます。
+- タイムラインに地点の移動を記録し、指定した時刻の位置を再現できます（実験的機能）。
 - オプションの React コンポーネントを使用して、React ページ内で簡単に地図を表示できます。
 
 ### 動作環境
@@ -154,16 +152,23 @@ window.addEventListener('pagehide', (event) => {
 });
 ```
 
-より詳しい手順は、[チュートリアル](./docs/ja/tutorial.md) で紹介します。
+詳しい手順は[チュートリアル](./docs/ja/tutorial.md)で紹介します。
 
 ## デモを試す
 
-[デモ一覧](https://kekyo.github.io/globe-map/) から二つのデモをブラウザで試せます。どちらも操作パネルの見出しに globe-map のバージョンが表示されます。
+[デモ一覧](https://kekyo.github.io/globe-map/)から3つのデモをブラウザで試せます。各デモの見出しには globe-map のバージョンが表示されます。
 
 - [OpenStreetMap](https://kekyo.github.io/globe-map/osm/) では地図を動かしたり、山を選んで地形の起伏を眺めたりできます。
-- [Many icons](https://kekyo.github.io/globe-map/many-icons/) では、1〜10万件の矢印を動かせます。背景地図、座標の更新方式、引き出し線、カメラの追従を切り替えられます。[デモの操作と計測](./examples/many-icons/README_ja.md)
+- [Many icons](https://kekyo.github.io/globe-map/many-icons/) では1件から10万件までの矢印を動かせます。背景地図、座標の更新方式、引き出し線、カメラの追従を切り替えられます。[デモの操作と計測](./examples/many-icons/README_ja.md)
+- [Timeline](https://kekyo.github.io/globe-map/timeline/) では左の地図で地点の最新位置を追いながら、右の地図で過去の移動を再生できます。
 
-手元で試す場合は、リポジトリのルートで `npm ci` と `npm run build` を順に実行します。OpenStreetMap は `npm run dev`、Many icons は `npm run dev --workspace=examples/many-icons` で起動できます。
+手元で試す場合は、リポジトリのルートで `npm ci` と `npm run build` を順に実行し、試したいデモを起動します。
+
+| デモ | 起動コマンド |
+| --- | --- |
+| OpenStreetMap | `npm run dev` |
+| Many icons | `npm run dev --workspace=examples/many-icons` |
+| Timeline | `npm run dev --workspace=examples/timeline` |
 
 ---
 
@@ -177,17 +182,24 @@ window.addEventListener('pagehide', (event) => {
 - [道路と建物を描く・指した建物を調べる](./docs/ja/vector-layers.md)
 - [地形に起伏を付ける・地表にアイコンを置く](./docs/ja/terrain-and-heights.md)
 - [地点の移動を補間する](./docs/ja/interpolation.md)
-- [Experimental: タイムラインを操作する](./docs/ja/timeline.md)
+- [タイムラインを操作する（実験的機能）](./docs/ja/timeline.md)
 - [照明や星空を変える・画質と描画性能を確かめる](./docs/ja/rendering.md)
 - [React で地図を表示する・地点の更新を受け取る](./docs/ja/react.md)
+
+### 描画性能の計測結果
+
+- [ベクタータイルの表示と視点操作の計測](./docs/ja/rendering-performance.md)
+- [新しいベクタータイルを読み込むときの操作の遅れ](./docs/ja/mvt-tile-transitions.md)
+- [新しいベクタータイルを読み込む間の操作応答と表示時間](./docs/ja/mvt-rendering-performance.md)
+- [ベクタータイルを読み込む間の画面更新と操作応答](./docs/ja/mvt-frame-pacing.md)
 
 ---
 
 ## このプロジェクトについて
 
 globe-map は [maplibre-gl-layers](https://github.com/kekyo/maplibre-gl-layers/) と [massive-sprites](https://github.com/kekyo/massive-sprites/) の成果をもとに開発しています。
-これらの事を知っていれば、globe-map のAPIがかなり似せて作られていることがわかるはずです。
+どちらかを使ったことがあれば、globe-map の API がよく似ていることに気づくはずです。
 
 ## ライセンス
 
-Under MIT.
+[MIT ライセンス](./LICENSE)

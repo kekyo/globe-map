@@ -10,10 +10,9 @@ A WebGL 3D globe map rendering library
 
 ---
 
-[(For Japanese language/日本語はこちら)](./README_ja.md)
+English · [العربية](./README_ar.md) · [Español](./README_es.md) · [Français](./README_fr.md) · [हिन्दी](./README_hi.md) · [日本語](./README_ja.md) · [한국어](./README_ko.md) · [Português](./README_pt.md) · [Русский](./README_ru.md) · [简体中文](./README_zh-CN.md)
 
-> Please note that this English version of the document was machine-translated and then partially edited, so it may contain inaccuracies.
-> We welcome pull requests to correct any errors in the text.
+> This page was machine-translated from Japanese and partially edited. It may contain errors. Corrections are welcome via pull request.
 
 ## What is globe-map?
 
@@ -33,7 +32,7 @@ You can also display an OpenStreetMap basemap directly.
 
 globe-map supports common geographic information system (GIS) tasks such as placing icons at feature locations and drawing roads and buildings. You can also record changes on a timeline and revisit the map as it appeared at an earlier time.
 
-[**Here is the live demo pages**](https://kekyo.github.io/globe-map/)
+[Try the live demos](https://kekyo.github.io/globe-map/)
 
 Many mapping libraries use an immutable API. globe-map uses an imperative API so you can update individual features quickly. You can change coordinates, adjust properties such as color, and interpolate between values for smooth animations with little overhead.
 
@@ -152,12 +151,19 @@ For step-by-step instructions, see the [tutorial](./docs/en/tutorial.md).
 
 ## Try the demos
 
-Open the [demo gallery](https://kekyo.github.io/globe-map/) to try both examples in your browser. The heading on each control panel shows the version of globe-map in use.
+Open the [demo gallery](https://kekyo.github.io/globe-map/) to try all three demos in your browser. Each demo shows the version of globe-map in its header.
 
 - [OpenStreetMap](https://kekyo.github.io/globe-map/osm/) lets you navigate the globe and choose a mountain to explore its terrain.
-- [Many icons](https://kekyo.github.io/globe-map/many-icons/) lets you move between 1 and 100,000 arrows around the area. Switch basemaps, compare coordinate update methods, draw leader lines, and follow a moving arrow. [Controls and measurements (in Japanese)](./examples/many-icons/README_ja.md)
+- [Many icons](https://kekyo.github.io/globe-map/many-icons/) lets you move between 1 and 100,000 arrows around the area. Switch basemaps, compare coordinate update methods, draw leader lines, and follow a moving arrow. [Controls and measurements](./examples/many-icons/README.md)
+- [Timeline](https://kekyo.github.io/globe-map/timeline/) lets you follow the latest positions on the map on the left while replaying past movements on the right.
 
-To run the demos locally, run `npm ci` and then `npm run build` at the repository root. Start OpenStreetMap with `npm run dev` or Many icons with `npm run dev --workspace=examples/many-icons`.
+To run a demo locally, run `npm ci` and then `npm run build` at the repository root. Start the demo with the corresponding command.
+
+| Demo | Command |
+| --- | --- |
+| OpenStreetMap | `npm run dev` |
+| Many icons | `npm run dev --workspace=examples/many-icons` |
+| Timeline | `npm run dev --workspace=examples/timeline` |
 
 ---
 
@@ -175,6 +181,13 @@ To run the demos locally, run `npm ci` and then `npm run build` at the repositor
 - [Adjust lighting and stars, check image quality, and measure rendering performance](./docs/en/rendering.md)
 - [Display a map in React and subscribe to point updates](./docs/en/react.md)
 
+### Rendering performance reports
+
+- [Measuring vector tile rendering and camera movement](./docs/en/rendering-performance.md)
+- [Interaction latency while loading new vector tiles](./docs/en/mvt-tile-transitions.md)
+- [Responsiveness and display times while loading new vector tiles](./docs/en/mvt-rendering-performance.md)
+- [Frame pacing and responsiveness while loading vector tiles](./docs/en/mvt-frame-pacing.md)
+
 ---
 
 ## About this project
@@ -183,7 +196,7 @@ globe-map builds on [maplibre-gl-layers](https://github.com/kekyo/maplibre-gl-la
 
 ## License
 
-Under MIT.
+[MIT License](./LICENSE)
 
 ---
 
