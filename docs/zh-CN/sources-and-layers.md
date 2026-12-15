@@ -88,7 +88,7 @@ canvas.after(toggle);
 
 ## 切换到不同时间的图像
 
-在对于雨云图这类图像随发布时间变化的地图，可以通过 `raster-xyz` 源的 `setContext` 来切换图像，同时复用现有图层。接下来是一个示例，其中图像源提供 `/rain/{time}/{z}/{x}/{y}.png` 格式的图片。
+对于雨云图这类图像随时间变化的地图，可以调用 `raster-xyz` 数据源的 `setContext`，在保留现有图层的同时切换图像。下例假定服务端按 `/rain/time/{z}/{x}/{y}.png` 的格式提供图像，其中 `time` 表示图像对应的时刻。
 
 ```ts
 const showRain = (stamp: string) => imagery.setContext({

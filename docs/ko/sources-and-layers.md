@@ -88,7 +88,7 @@ canvas.after(toggle);
 
 ## 다른 시간대의 이미지로 전환합니다
 
-비디오처럼 배포 시간마다 이미지가 바뀌는 지도에서는, `raster-xyz` 소스의 `setContext`를 사용하여 기존 레이어를 유지하면서 이미지를 전환할 수 있습니다. 다음은 배포 원천이 `/rain/{time}/{z}/{x}/{y}.png` 형식으로 이미지를 제공하는 경우의 예시입니다.
+비구름 지도처럼 시각에 따라 이미지가 바뀌는 지도에서는 `raster-xyz` 소스의 `setContext`를 사용해 기존 레이어를 유지하면서 이미지를 바꿀 수 있습니다. 다음 예에서는 서버가 `/rain/time/{z}/{x}/{y}.png` 형식으로 이미지를 제공합니다. 여기서 `time`은 이미지에 해당하는 시각입니다.
 
 ```ts
 const showRain = (stamp: string) => imagery.setContext({

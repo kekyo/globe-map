@@ -88,7 +88,7 @@ Pour réorganiser les couches après leur ajout, utilisez `map.moveLayer('base-t
 
 ## Passer à des images de moments différents
 
-Dans les cartes où les images changent à chaque heure de diffusion, comme pour les nuages de pluie, vous pouvez basculer les images en utilisant `setContext` sur la source `raster-xyz`, tout en réutilisant les couches existantes. Voici un exemple pour le cas où le fournisseur fournit les images au format `/rain/{time}/{z}/{x}/{y}.png`.
+Sur une carte dont les images varient selon l’heure, par exemple une carte des précipitations, utilisez `setContext` sur la source `raster-xyz` pour changer les images tout en conservant la couche existante. Ici, le fournisseur propose les images à l’adresse `/rain/time/{z}/{x}/{y}.png`, où `time` représente l’heure de l’image.
 
 ```ts
 const showRain = (stamp: string) => imagery.setContext({

@@ -88,7 +88,7 @@ Para reordenar capas posteriormente, utilice `map.moveLayer('base-tiles', 'squar
 
 ## Cambiar a imágenes con diferentes horas
 
-En mapas donde las imágenes cambian según la hora de distribución, como las nubes de lluvia, puede alternar las imágenes utilizando `setContext` de la fuente `raster-xyz`, reutilizando capas existentes. A continuación, un ejemplo para el caso en que el proveedor de distribución tenga las imágenes disponibles en el formato `/rain/{time}/{z}/{x}/{y}.png`.
+En mapas cuyas imágenes cambian según la hora, como los de lluvia, puede usar `setContext` en la fuente `raster-xyz` para cambiar las imágenes sin sustituir la capa. En este ejemplo, el proveedor ofrece las imágenes en `/rain/time/{z}/{x}/{y}.png`, donde `time` representa la hora de la imagen.
 
 ```ts
 const showRain = (stamp: string) => imagery.setContext({

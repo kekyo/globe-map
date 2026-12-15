@@ -88,7 +88,7 @@ Para reordenar camadas posteriormente, use `map.moveLayer('base-tiles', 'square-
 
 ## Alternar para imagens com horários diferentes
 
-Em mapas onde as imagens mudam a cada intervalo de tempo de distribuição, como nuvens de chuva, é possível alternar as imagens usando o `setContext` da fonte `raster-xyz`, reutilizando a camada existente. A seguir, um exemplo para o caso em que o provedor de distribuição disponibiliza as imagens no formato `/rain/{time}/{z}/{x}/{y}.png`.
+Em mapas com imagens que mudam ao longo do tempo, como os de chuva, use `setContext` na fonte `raster-xyz` para trocar as imagens mantendo a camada existente. Neste exemplo, o provedor disponibiliza as imagens em `/rain/time/{z}/{x}/{y}.png`, em que `time` representa o horário da imagem.
 
 ```ts
 const showRain = (stamp: string) => imagery.setContext({
