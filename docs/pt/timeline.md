@@ -253,7 +253,7 @@ export const createSource = (client: DemoServerClient): PointTimelineSource => (
 });
 ```
 
-Conecte-se da seguinte maneira a partir de um aplicativo que tenha um globo terrestre e uma fonte de feições. O início do intervalo para testar o atraso no demo é 0 milissegundos. Ao alinhar a vista ao redor da Estação de Nagoya, é possível verificar a feição no momento de 2,5 segundos.
+Conecte-se da seguinte maneira a partir de um aplicativo que tenha um globo terrestre e uma fonte de feições. O início do intervalo para testar o atraso no demo é 0 milissegundos. Para ver as posições aos 2,5 segundos, centralize o mapa na área exibida quando a demonstração é aberta.
 
 ```ts
 import { createClient } from './providers/server-client.ts';

@@ -231,8 +231,8 @@ Ao posicionar a vista no ponto médio entre dois pontos, pinos vermelhos aparece
 ```ts
 // Posição do marco
 const landmarks = [
-  { id: 'station', lng: 136.8815, lat: 35.1709, z: 10, attributes: { name: 'Nagoya station' } },
-  { id: 'castle', lng: 136.8997, lat: 35.1848, z: 10, attributes: { name: 'Nagoya castle' } },
+  { id: 'station', lng: 136.8815, lat: 35.1709, z: 10, attributes: { name: 'Station' } },
+  { id: 'castle', lng: 136.8997, lat: 35.1848, z: 10, attributes: { name: 'Castle' } },
 ];
 
 // Registre a posição do marco no GlobeData
@@ -258,7 +258,7 @@ O método para ajustar-se ao relevo do terreno é explicado no guia de altura [(
 
 ## Conectar dois pontos com uma linha
 
-Conectamos a Estação de Nagoya e o Castelo de Nagoya com uma linha. Ao passar as coordenadas de longitude e latitude dos pins sequencialmente para `vertices`, é possível desenhar uma linha seguindo a superfície do terreno.
+Ligamos os pinos da estação e do castelo com uma linha. Ao passar a longitude e a latitude de cada pino em sequência para `vertices`, é possível desenhar uma linha seguindo a superfície do terreno.
 
 ```ts
 // Registrar dados vetoriais no GlobeData

@@ -253,7 +253,7 @@ export const createSource = (client: DemoServerClient): PointTimelineSource => (
 });
 ```
 
-Conéctalo de la siguiente manera desde una aplicación que tenga preparada una vista y una fuente de entidades geográficas. El inicio del intervalo para probar el retraso en el demo es 0 milisegundos. Al centrar la vista en las cercanías de la estación de Nagoya, puedes verificar la entidad geográfica en el instante de 2.5 segundos.
+Conéctalo de la siguiente manera desde una aplicación que tenga preparada una vista y una fuente de entidades geográficas. En la demostración, el intervalo para probar el retraso comienza en 0 milisegundos. Centra el mapa en la zona que aparece al abrir la demostración para ver las posiciones a los 2.5 segundos.
 
 ```ts
 import { createClient } from './providers/server-client.ts';

@@ -1,6 +1,6 @@
 # Tiempo de respuesta y de visualización al cargar nuevas teselas vectoriales
 
-Al desplazar hacia el este la zona urbana de Nagoya, el tiempo hasta que se observa el primer movimiento se redujo de 79 ms a 39 ms, y el tiempo hasta que se completa el mapa del destino se redujo de 1.399 ms a 779 ms. También se redujo el tiempo de reflejo del desplazamiento añadido durante la carga, de 190,4 ms a 30,5 ms. Todos son medianas en este entorno.
+Al desplazar hacia el este el mapa de una zona urbana, el tiempo hasta que se observa el primer movimiento se redujo de 79 ms a 39 ms, y el tiempo hasta que se completa el mapa del destino se redujo de 1.399 ms a 779 ms. También se redujo el tiempo de reflejo del desplazamiento añadido durante la carga, de 190,4 ms a 30,5 ms. Todos son medianas en este entorno.
 
 Mejoramos el procesamiento de las teselas vectoriales (MVT) en tres fases. La siguiente tabla muestra los resultados del desplazamiento. La unidad es milisegundos, salvo indicación especial.
 
@@ -95,7 +95,7 @@ Los datos recibidos mediante desplazamiento disminuyeron de 5.15 MB a 4.31 MB. L
 
 ## Segundo cambio — reducir el coste de dibujar los contornos de los edificios
 
-Se han fijado 6 teselas reales de Nagoya. En el nivel de zoom 14, X está entre 14424 y 14426, Y entre 6478 y 6479, con un total de 1,987,898 bytes, 14,359 entidades geográficas y 4,020 candidatos de etiquetas. Se excluyeron la comunicación y la selección de teselas de las mediciones, y se comparó la mediana de las 9 veces restantes (excluyendo la primera) de 10 pruebas.
+En todas las pruebas se usaron las mismas 6 teselas reales de la zona urbana. En el nivel de zoom 14, X está entre 14424 y 14426, Y entre 6478 y 6479, con un total de 1,987,898 bytes, 14,359 entidades geográficas y 4,020 candidatos de etiquetas. Se excluyeron la comunicación y la selección de teselas de las mediciones, y se comparó la mediana de las 9 veces restantes (excluyendo la primera) de 10 pruebas.
 
 Al medir por separado el renderizado, el proceso de agrupar los contornos de los edificios ocupó 61,193 iteraciones en una sola medición, totalizando 295.5 milisegundos. En contraste, el cálculo del área de los edificios tardó 11.4 milisegundos, el proceso de dibujar líneas como carreteras se ejecutó 1,525 veces en 2.1 milisegundos, y la extracción de segmentos para colocar nombres de carreteras se realizó 268 veces en 0.6 milisegundos. Dado que la medición de los desgloses añade carga de registro, en la siguiente comparación se omitió el registro.
 

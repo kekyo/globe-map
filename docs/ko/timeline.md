@@ -253,7 +253,7 @@ export const createSource = (client: DemoServerClient): PointTimelineSource => (
 });
 ```
 
-지도와 지점 소스를 준비한 앱에서 다음과 같이 연결합니다. 데모에서 지연 도착을 테스트하는 구간의 시작은 0밀리초입니다. 나고야역 주변에 뷰를 맞추면 2.5초 시점의 지점을 확인할 수 있습니다.
+지도와 지점 소스를 준비한 앱에서 다음과 같이 연결합니다. 데모에서 지연 도착을 테스트하는 구간의 시작은 0밀리초입니다. 데모를 처음 열었을 때 표시되는 지역에 지도를 맞추면 2.5초 시점의 위치를 확인할 수 있습니다.
 
 ```ts
 import { createClient } from './providers/server-client.ts';

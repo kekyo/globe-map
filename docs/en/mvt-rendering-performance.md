@@ -1,6 +1,6 @@
 # Responsiveness and display times while loading new vector tiles
 
-When panning east across central Nagoya, the time to first visible motion fell from 79 ms to 39 ms. The time to finish displaying the map at the destination fell from 1,399 ms to 779 ms. A second pan during loading appeared on screen after 30.5 ms, down from 190.4 ms. These are medians for our test environment.
+When we panned east across a city map, the time to first visible motion fell from 79 ms to 39 ms. The time to finish displaying the map at the destination fell from 1,399 ms to 779 ms. A second pan during loading appeared on screen after 30.5 ms, down from 190.4 ms. These are medians for our test environment.
 
 We improved Mapbox Vector Tile (MVT) processing in three rounds. The table shows the results for panning. All times below are in milliseconds unless otherwise noted.
 
@@ -95,7 +95,7 @@ Data received during a pan fell from 5.15 MB to 4.31 MB. The number of new tiles
 
 ## Round 2 – Reduce the cost of drawing building outlines
 
-We used a fixed set of six real tiles from Nagoya at zoom level 14, with X coordinates 14424–14426 and Y coordinates 6478–6479. Together they contained 1,987,898 bytes, 14,359 features, and 4,020 label candidates. We excluded network and tile selection time. We ran ten trials, discarded the first, and compared the medians of the remaining nine.
+We used a fixed set of six real tiles from the city map at zoom level 14, with X coordinates 14424–14426 and Y coordinates 6478–6479. Together they contained 1,987,898 bytes, 14,359 features, and 4,020 label candidates. We excluded network and tile selection time. We ran ten trials, discarded the first, and compared the medians of the remaining nine.
 
 In a separate breakdown of rendering work, combining building outlines accounted for 61,193 calls and 295.5 ms in one run. Computing building bounds took 11.4 ms. Drawing roads and other lines took 2.1 ms across 1,525 calls. Extracting segments for road names took 0.6 ms across 268 calls. We turned off detailed recording for the following comparison because it adds overhead.
 

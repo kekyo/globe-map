@@ -33,7 +33,7 @@ jobs:
         run: |
           mkdir -p _site/images
           cp examples/index.html _site/
-          cp images/globe-map-128.png images/openstreetmap-globe.png images/many-icons.webp _site/images/
+          cp images/globe-map-128.png images/openstreetmap-globe.png images/many-icons.webp images/timeline.webp _site/images/
           cp -R examples/osm/dist _site/osm
           cp -R examples/many-icons/dist _site/many-icons
           cp -R examples/timeline/dist _site/timeline

@@ -231,8 +231,8 @@ map.addLayer({
 ```ts
 // موقع العلامة المرجعية
 const landmarks = [
-  { id: 'station', lng: 136.8815, lat: 35.1709, z: 10, attributes: { name: 'Nagoya station' } },
-  { id: 'castle', lng: 136.8997, lat: 35.1848, z: 10, attributes: { name: 'Nagoya castle' } },
+  { id: 'station', lng: 136.8815, lat: 35.1709, z: 10, attributes: { name: 'Station' } },
+  { id: 'castle', lng: 136.8997, lat: 35.1848, z: 10, attributes: { name: 'Castle' } },
 ];
 
 // سجل موقع العلامة المرجعية في GlobeData
@@ -258,7 +258,7 @@ map.setView({ lng: 136.8906, lat: 35.1778, z: 6500, bearing: 0, pitch: 0 });
 
 ## ربط نقطتين بخط مستقيم
 
-يتم ربط محطة ناغويا مع قلعة ناغويا بخط مستقيم. عند تمرير خط الطول وخط العرض للدبوس إلى `vertices` بالتسلسل، يمكن رسم الخط على طول سطح الأرض.
+اربط الدبوسين اللذين يحددان موقعَي محطة القطار والقلعة بخط. عند تمرير خط الطول وخط العرض للدبوس إلى `vertices` بالتسلسل، يمكن رسم الخط على طول سطح الأرض.
 
 ```ts
 // تسجيل البيانات المتجهة في GlobeData

@@ -253,7 +253,7 @@ export const createSource = (client: DemoServerClient): PointTimelineSource => (
 });
 ```
 
-地図と地点ソースを用意したアプリから次のように接続します。デモで遅着を試す区間の始まりは0ミリ秒です。名古屋駅周辺に視点を合わせると2.5秒時点の地点を確認できます。
+地図と地点ソースを用意したアプリから次のように接続します。デモで遅着を試す区間の始まりは0ミリ秒です。デモの初期表示と同じ地域に視点を合わせると、2.5秒時点の地点を確認できます。
 
 ```ts
 import { createClient } from './providers/server-client.ts';

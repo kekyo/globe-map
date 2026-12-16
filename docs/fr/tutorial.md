@@ -231,8 +231,8 @@ Quand la vue est centrée entre les deux points, une épingle rouge apparaît en
 ```ts
 // Position du repère
 const landmarks = [
-  { id: 'station', lng: 136.8815, lat: 35.1709, z: 10, attributes: { name: 'Nagoya station' } },
-  { id: 'castle', lng: 136.8997, lat: 35.1848, z: 10, attributes: { name: 'Nagoya castle' } },
+  { id: 'station', lng: 136.8815, lat: 35.1709, z: 10, attributes: { name: 'Station' } },
+  { id: 'castle', lng: 136.8997, lat: 35.1848, z: 10, attributes: { name: 'Castle' } },
 ];
 
 // Enregistrez la position du repère dans GlobeData
@@ -258,7 +258,7 @@ La méthode pour s'adapter aux reliefs du terrain est expliquée dans le guide d
 
 ## Relier deux points par une ligne
 
-Relier la gare de Nagoya et le château de Nagoya par une ligne. En passant les coordonnées de longitude et de latitude des pin dans `vertices` dans l'ordre, on peut dessiner une ligne suivant le relief du sol.
+Reliez les épingles qui indiquent la gare et le château. Passez la longitude et la latitude de chaque épingle à `vertices` dans l’ordre pour tracer une ligne qui suit le relief du sol.
 
 ```ts
 // Enregistrer les données vectorielles dans GlobeData

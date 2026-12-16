@@ -253,7 +253,7 @@ export const createSource = (client: DemoServerClient): PointTimelineSource => (
 });
 ```
 
-Connect from an app with a map and point source. The demo's late-arrival example starts at zero milliseconds. Center the map on Nagoya Station to see positions at 2.5 seconds.
+Connect from an app with a map and point source. The demo's late-arrival example starts at zero milliseconds. Center the map on the area shown when the demo opens to see positions at 2.5 seconds.
 
 ```ts
 import { createClient } from './providers/server-client.ts';
