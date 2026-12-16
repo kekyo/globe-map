@@ -13,7 +13,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { decodeVideoFrames } from './interpolation-ui-video.ts';
 import sharp from 'sharp';
 
-it('plays the selected map without moving the other playhead', async () => {
+it('renders both maps without sample interpolation and plays only the selected map', async () => {
   const dir = resolve('artifacts/timeline');
   const config = {
     root: resolve('../examples/timeline'),
@@ -40,6 +40,18 @@ it('plays the selected map without moving the other playhead', async () => {
     viewport: size,
     recordVideo: { dir, size },
   });
+  // Firefox can offer multisampled buffers without sample interpolation.
+  await context.addInitScript(() => {
+    const gl = WebGL2RenderingContext.prototype;
+    gl.getExtension = new Proxy(gl.getExtension, {
+      apply: (getExtension, context, args) =>
+        args[0] === 'OES_shader_multisample_interpolation'
+          ? null
+          : Reflect.apply(getExtension, context, args),
+    });
+  });
+  const errors: string[] = [];
+  context.on('weberror', (e) => errors.push(e.error().message));
   const tile = await sharp({
     create: { width: 256, height: 256, channels: 3, background: '#354968' },
   })
@@ -66,9 +78,25 @@ it('plays the selected map without moving the other playhead', async () => {
     url: site.resolvedUrls!.local[0] + '?test=1',
   });
   const page = context.pages()[0];
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  await call('browser_wait_for', { text: 'Previous' });
+  await vi.waitUntil(
+    async () =>
+      errors.length > 0 || (await page.locator('#previous').isVisible()),
+    { timeout: 15_000 }
+  );
+  expect(errors).toEqual([]);
+  for (const id of ['latest', 'past']) {
+    const rendered = async () => {
+      const image = await page.locator('#' + id).screenshot();
+      const pixels = await sharp(image).removeAlpha().raw().toBuffer();
+      return {
+        tile: pixels.includes(Buffer.from('354968', 'hex')),
+        marker: pixels.includes(Buffer.from('ff22ab', 'hex')),
+      };
+    };
+    await expect
+      .poll(rendered, { message: id })
+      .toEqual({ tile: true, marker: true });
+  }
   const read = async () => await page.locator('#past-time').textContent();
   expect(await read()).toContain('00:00:00');
   // Both backends start with the same missing observation at five seconds.

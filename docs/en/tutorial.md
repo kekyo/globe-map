@@ -227,8 +227,8 @@ Center the view between the two locations. You should see red pins at the lower 
 ```ts
 // Landmark coordinates.
 const landmarks = [
-  { id: 'station', lng: 136.8815, lat: 35.1709, z: 10, attributes: { name: 'Nagoya station' } },
-  { id: 'castle', lng: 136.8997, lat: 35.1848, z: 10, attributes: { name: 'Nagoya castle' } },
+  { id: 'station', lng: 136.8815, lat: 35.1709, z: 10, attributes: { name: 'Station' } },
+  { id: 'castle', lng: 136.8997, lat: 35.1848, z: 10, attributes: { name: 'Castle' } },
 ];
 
 // Register the landmark positions with GlobeData.
@@ -254,7 +254,7 @@ For terrain with varying elevations, see [Align icons with the terrain](./terrai
 
 ## Connect two points with a line
 
-Connect Nagoya Station and Nagoya Castle. Pass the longitude and latitude of each pin to `vertices` in order to draw a line along the surface.
+Connect the pins marking the station and the castle. Pass the longitude and latitude of each pin to `vertices` in order to draw a line along the surface.
 
 ```ts
 // Register a vector source with GlobeData.

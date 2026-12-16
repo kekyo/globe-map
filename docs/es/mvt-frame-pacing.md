@@ -1,6 +1,6 @@
 # Cadencia de los fotogramas y respuesta a las interacciones durante la carga de teselas vectoriales
 
-En la zona urbana de Nagoya, el tiempo de interrupción más largo de la actualización de la pantalla durante el desplazamiento se redujo de 80 milisegundos a 40 milisegundos con la mediana de 9 intentos. En el alejamiento, la reducción fue de 80 milisegundos a 40 milisegundos, y en la rotación, de 120 milisegundos a 40 milisegundos. El tiempo hasta que todas las teselas se alinean después de la rotación también se redujo aproximadamente 100 milisegundos.
+En el mapa de una zona urbana, el tiempo de interrupción más largo de la actualización de la pantalla durante el desplazamiento se redujo de 80 milisegundos a 40 milisegundos con la mediana de 9 intentos. En el alejamiento, la reducción fue de 80 milisegundos a 40 milisegundos, y en la rotación, de 120 milisegundos a 40 milisegundos. El tiempo hasta que todas las teselas se alinean después de la rotación también se redujo aproximadamente 100 milisegundos.
 
 Por otro lado, el momento en que las nuevas teselas se vuelven visibles por primera vez en cualquier operación se retrasó aproximadamente 20 milisegundos. Tampoco se observó una mejora consistente en la respuesta al realizar un desplazamiento nuevamente durante la carga.
 

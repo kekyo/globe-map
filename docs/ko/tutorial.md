@@ -231,8 +231,8 @@ Vite 앱에 `public` 디렉토리를 생성하고, 핀 이미지를 `public/pin.
 ```ts
 // 랜드마크의 위치
 const landmarks = [
-  { id: 'station', lng: 136.8815, lat: 35.1709, z: 10, attributes: { name: 'Nagoya station' } },
-  { id: 'castle', lng: 136.8997, lat: 35.1848, z: 10, attributes: { name: 'Nagoya castle' } },
+  { id: 'station', lng: 136.8815, lat: 35.1709, z: 10, attributes: { name: 'Station' } },
+  { id: 'castle', lng: 136.8997, lat: 35.1848, z: 10, attributes: { name: 'Castle' } },
 ];
 
 // 랜드마크 위치를 GlobeData에 등록
@@ -258,7 +258,7 @@ map.setView({ lng: 136.8906, lat: 35.1778, z: 6500, bearing: 0, pitch: 0 });
 
 ## 두 지점을 선으로 연결합니다
 
-나고야역과 나고야성을 선으로 연결합니다. 핀의 경도와 위도를 `vertices`에 순서대로 전달하면 지표면을 따라 선을 그을 수 있습니다.
+기차역과 성에 놓은 핀을 선으로 연결합니다. 핀의 경도와 위도를 `vertices`에 순서대로 전달하면 지표면을 따라 선을 그을 수 있습니다.
 
 ```ts
 // 벡터 데이터를 GlobeData에 등록합니다.

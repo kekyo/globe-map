@@ -1,6 +1,6 @@
 # Frame pacing and responsiveness while loading vector tiles
 
-In central Nagoya, the longest pause between screen updates during a pan fell from 80 ms to 40 ms, measured as the median over nine trials. The longest gap fell from 80 ms to 40 ms for zooming out and from 120 ms to 40 ms for rotation. After a rotation, all tiles appeared about 100 ms sooner.
+During a pan across a city map, the longest pause between screen updates fell from 80 ms to 40 ms, measured as the median over nine trials. The longest gap fell from 80 ms to 40 ms for zooming out and from 120 ms to 40 ms for rotation. After a rotation, all tiles appeared about 100 ms sooner.
 
 The first new tile appeared about 20 ms later for every interaction. We also saw no consistent improvement in response to a second pan during loading.
 

@@ -97,6 +97,8 @@ export const openScene = async () => {
     const canvas = document.querySelector<HTMLCanvasElement>('#' + id)!;
     const map = await data.createGlobeMap(canvas, {
       view: { ...station, z: 4000, bearing: 0 },
+      // Keep both maps usable without OES_shader_multisample_interpolation.
+      antialias: false,
       cameraMotion: false,
     });
     const controls = attachPointerControls(map, canvas);

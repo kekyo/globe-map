@@ -22,5 +22,8 @@ export default defineConfig({
     testTimeout: 120_000,
     hookTimeout: 120_000,
     fileParallelism: false,
+    // Keep a single worker even when --fileParallelism is passed on its own.
+    maxWorkers: 1,
+    maxConcurrency: 1,
   },
 });

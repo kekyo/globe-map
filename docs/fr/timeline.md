@@ -253,7 +253,7 @@ export const createSource = (client: DemoServerClient): PointTimelineSource => (
 });
 ```
 
-Connectez-vous ainsi depuis une application disposant d'une carte et d'une source de points. Le début de l'intervalle pour tester le retard dans le démo est de 0 milliseconde. En alignant la vue sur les environs de la gare de Nagoya, vous pouvez vérifier la position au moment 2,5 secondes.
+Connectez-vous ainsi depuis une application disposant d'une carte et d'une source de points. Dans la démo, l’intervalle de test des retards commence à 0 milliseconde. Pour voir les positions à 2,5 secondes, centrez la carte sur la zone qui s’affiche à l’ouverture de la démo.
 
 ```ts
 import { createClient } from './providers/server-client.ts';

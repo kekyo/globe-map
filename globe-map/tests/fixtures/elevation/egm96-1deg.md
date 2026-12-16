@@ -1,6 +1,6 @@
 # MVT性能計測用のEGM96格子
 
-`egm96-1deg.json` は米国国家地理空間情報局（NGA）のEGM96ジオイド高を収めた世界格子である。名古屋駅周辺のMVT描画を繰り返し計測する際に使う。
+`egm96-1deg.json` は米国国家地理空間情報局（NGA）のEGM96ジオイド高を収めた世界格子である。駅周辺のMVT描画を繰り返し計測する際に使う。
 
 原データはPROJが配布する `us_nga_egm96_15.tif` で、配布元は利用条件をパブリックドメインと明記している。原格子の値はWGS84楕円体からジオイドまでの高さをメートルで表す。[原データ（GeoTIFF）](https://cdn.proj.org/us_nga_egm96_15.tif)・[出典と利用条件](https://github.com/OSGeo/PROJ-data/blob/master/us_nga/us_nga_README.txt)
 

@@ -231,8 +231,8 @@ Vite アプリに `public` ディレクトリを作り、ピンの画像を `pub
 ```ts
 // ランドマークの位置
 const landmarks = [
-  { id: 'station', lng: 136.8815, lat: 35.1709, z: 10, attributes: { name: 'Nagoya station' } },
-  { id: 'castle', lng: 136.8997, lat: 35.1848, z: 10, attributes: { name: 'Nagoya castle' } },
+  { id: 'station', lng: 136.8815, lat: 35.1709, z: 10, attributes: { name: 'Station' } },
+  { id: 'castle', lng: 136.8997, lat: 35.1848, z: 10, attributes: { name: 'Castle' } },
 ];
 
 // ランドマーク位置を GlobeData に登録
@@ -258,7 +258,7 @@ map.setView({ lng: 136.8906, lat: 35.1778, z: 6500, bearing: 0, pitch: 0 });
 
 ## 2つの地点を線で結ぶ
 
-名古屋駅と名古屋城を線で結びます。ピンの経度と緯度を `vertices` に順に渡すと、地表に沿って線を描けます。
+駅と城に置いたピンを線で結びます。ピンの経度と緯度を `vertices` に順に渡すと、地表に沿って線を描けます。
 
 ```ts
 // ベクターデータを GlobeData に登録
