@@ -16,7 +16,7 @@ import { expect, it, onTestFinished, vi } from 'vitest';
 // The release workflow supplies the assembled site, including its directory layout.
 const site = process.env.PAGES_SITE;
 it.runIf(site)(
-  'opens all demos from the gallery at the release version',
+  'shows a preview for each demo and opens it at the release version',
   async () => {
     const vite = await preview({
       configFile: false,
@@ -60,6 +60,13 @@ it.runIf(site)(
       ['timeline', 'Timeline'],
     ]) {
       await call('browser_navigate', { url });
+      const image = context
+        .pages()[0]
+        .getByRole('article')
+        .filter({ hasText: title })
+        .getByRole('img');
+      expect(await image.isVisible(), `${title} preview`).toBe(true);
+      await image.evaluate(async (img: HTMLImageElement) => await img.decode());
       await call('browser_click', { target: `a[href="./${path}/"]` });
       // A demo can open in a new tab. The gallery also shows the map credits.
       const demoUrl = `${url}${path}/`;
