@@ -202,6 +202,11 @@ globe-map builds on [maplibre-gl-layers](https://github.com/kekyo/maplibre-gl-la
 
 ## History
 
+- 0.5.0
+  - Translated the README, tutorial, API guides, and rendering performance reports into eight more languages, bringing the total to ten.
+  - Published the [Many icons demo guide](./examples/many-icons/README.md) in English, covering the controls and performance measurements.
+  - Fixed an issue that could leave both maps blank in Firefox when running the [Timeline demo](https://kekyo.github.io/globe-map/timeline/).
+  - Added a Timeline preview to the [demo gallery](https://kekyo.github.io/globe-map/). The demo and its source code now open in new tabs.
 - 0.4.0
   - Fixed the release checks to verify each demo's URL and version even when the gallery opens it in a new tab.
   - Updated the Timeline demo test to select providers and viewpoints from the dropdown menus using Playwright MCP.
