@@ -1,6 +1,6 @@
 # Réactivité et temps d’affichage pendant le chargement de nouvelles tuiles vectorielles
 
-Lors du panoramique vers l'est de la zone urbaine de Nagoya, le temps jusqu'à l'apparition du premier mouvement a été réduit de 79 ms à 39 ms, et le temps jusqu'à la finalisation de la carte de destination de 1 399 ms à 779 ms. Le temps de prise en compte du panoramique ajouté pendant le chargement a également été réduit de 190,4 ms à 30,5 ms. Toutes ces valeurs sont des médianes pour l'environnement actuel.
+Lors d’un panoramique vers l’est sur la carte d’une zone urbaine, le temps jusqu'à l'apparition du premier mouvement a été réduit de 79 ms à 39 ms, et le temps jusqu'à la finalisation de la carte de destination de 1 399 ms à 779 ms. Le temps de prise en compte du panoramique ajouté pendant le chargement a également été réduit de 190,4 ms à 30,5 ms. Toutes ces valeurs sont des médianes pour l'environnement actuel.
 
 Les traitements des tuiles vectorielles (MVT) ont été améliorés en trois étapes. Le tableau suivant présente les résultats pour le panoramique. L'unité est la milliseconde, sauf indication contraire.
 
@@ -95,7 +95,7 @@ Les données reçues lors du déplacement panoramique sont passées de 5.15 Mo �
 
 ## Deuxième étape — réduire le coût du tracé des contours des bâtiments
 
-Nous avons fixé 6 tuiles réelles de Nagoya. Au niveau de zoom 14, X va de 14424 à 14426, Y va de 6478 à 6479, soit un total de 1,987,898 octets, 14,359 entités géographiques et 4,020 étiquettes candidates. Nous avons exclu la communication et le choix de tuile des mesures, et nous avons comparé la médiane sur les 9 passages suivants sur 10, en excluant le premier.
+Nous avons utilisé les mêmes 6 tuiles réelles de la zone urbaine pour chaque essai. Au niveau de zoom 14, X va de 14424 à 14426, Y va de 6478 à 6479, soit un total de 1,987,898 octets, 14,359 entités géographiques et 4,020 étiquettes candidates. Nous avons exclu la communication et le choix de tuile des mesures, et nous avons comparé la médiane sur les 9 passages suivants sur 10, en excluant le premier.
 
 Si l'on mesure séparément les détails du rendu, le traitement de regroupement des contours des bâtiments a représenté 61 193 itérations en une seule mesure, soit 295,5 ms. En comparaison, le calcul des emplacements des bâtiments a pris 11,4 ms, le tracé des lignes (routes, etc.) 1 525 itérations pour 2,1 ms, et l'extraction des segments pour placer les noms de routes 268 itérations pour 0,6 ms. Les mesures détaillées incluent la charge de l'enregistrement, donc la comparaison suivante exclut l'enregistrement.
 

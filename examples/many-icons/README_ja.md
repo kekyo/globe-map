@@ -91,6 +91,6 @@ OSMの配信タイルを表示し、全地点の経緯度を座標バッチで�
 10万地点では各番号に5桁を表示するため、1地点あたり矢印と矩形、5枚の数字画像、線を描きます。
 
 32条件のCSVに、各区間のフレーム間隔の95パーセンタイルの最小値と最大値、実際のフレーム数と更新回数を収録しました。
-`background_data` の `nagoya` は配信地図、`fixture` は単色のPNGまたはズーム0のShortbreadベクタータイルです。[計測結果（CSV）](./measurements.csv)
+`background_data` 列が `fixture` の行では単色のPNGまたはズーム0のShortbreadベクタータイルを使い、ほかの行ではOSMの配信タイルを使いました。[計測結果（CSV）](./measurements.csv)
 
 [地点とアイコンの公開API](../../docs/ja/points-and-icons.md)

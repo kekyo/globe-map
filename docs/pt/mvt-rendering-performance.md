@@ -1,6 +1,6 @@
 # Tempo de resposta e de exibição durante o carregamento de novos blocos vetoriais
 
-Ao deslocar a área urbana de Nagoya para leste, o tempo até que o primeiro movimento seja visível diminuiu de 79 ms para 39 ms, e o tempo até que o mapa do destino esteja completo diminuiu de 1.399 ms para 779 ms. O tempo para refletir o deslocamento adicionado durante o carregamento também diminuiu de 190,4 ms para 30,5 ms. Todos são medianas neste ambiente.
+Ao deslocar o mapa de uma área urbana para leste, o tempo até que o primeiro movimento seja visível diminuiu de 79 ms para 39 ms, e o tempo até que o mapa do destino esteja completo diminuiu de 1.399 ms para 779 ms. O tempo para refletir o deslocamento adicionado durante o carregamento também diminuiu de 190,4 ms para 30,5 ms. Todos são medianas neste ambiente.
 
 Melhoramos o processamento de blocos vetoriais (MVT) em três etapas. A tabela a seguir mostra os resultados para deslocamento. A unidade é ms, a menos que especificado de outra forma.
 
@@ -95,7 +95,7 @@ Os dados recebidos com deslocamento diminuíram de 5.15 MB para 4.31 MB. Os novo
 
 ## Segunda etapa — reduzir o custo de desenhar os contornos dos edifícios
 
-Fixei 6 blocos reais de Nagoya. No nível de zoom 14, X está entre 14424 e 14426, Y entre 6478 e 6479, totalizando 1,987,898 bytes, 14.359 feições e 4.020 candidatos de rótulos. Excluí a comunicação e a seleção de blocos das medições e comparei a mediana das 9 vezes restantes, excluindo a primeira, entre 10 execuções.
+Usei os mesmos 6 blocos reais da área urbana em todos os testes. No nível de zoom 14, X está entre 14424 e 14426, Y entre 6478 e 6479, totalizando 1,987,898 bytes, 14.359 feições e 4.020 candidatos de rótulos. Excluí a comunicação e a seleção de blocos das medições e comparei a mediana das 9 vezes restantes, excluindo a primeira, entre 10 execuções.
 
 Ao medir separadamente os detalhes da renderização, o processo de agrupar contornos de edifícios ocupou 61.193 vezes em uma única medição, totalizando 295,5 milissegundos. Em contraste, o cálculo das áreas dos edifícios levou 11,4 milissegundos, o processo de desenhar linhas como estradas ocorreu 1.525 vezes em 2,1 milissegundos, e a extração de intervalos para colocar nomes de estradas foi realizada 268 vezes em 0,6 milissegundos. Como a medição dos detalhes adiciona carga ao registro, a próxima comparação omitiu o registro.
 

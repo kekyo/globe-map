@@ -231,8 +231,8 @@ map.addLayer({
 ```ts
 // 地标位置
 const landmarks = [
-  { id: 'station', lng: 136.8815, lat: 35.1709, z: 10, attributes: { name: 'Nagoya station' } },
-  { id: 'castle', lng: 136.8997, lat: 35.1848, z: 10, attributes: { name: 'Nagoya castle' } },
+  { id: 'station', lng: 136.8815, lat: 35.1709, z: 10, attributes: { name: 'Station' } },
+  { id: 'castle', lng: 136.8997, lat: 35.1848, z: 10, attributes: { name: 'Castle' } },
 ];
 
 // 将地标位置注册到 GlobeData
@@ -258,7 +258,7 @@ map.setView({ lng: 136.8906, lat: 35.1778, z: 6500, bearing: 0, pitch: 0 });
 
 ## 用线连接两个点位
 
-用线连接名古屋站和名古屋城。按顺序将图钉的经度和纬度传递给 `vertices`，即可沿地表绘制线条。
+用线连接火车站和城堡处的两个图钉。按顺序将图钉的经度和纬度传递给 `vertices`，即可沿地表绘制线条。
 
 ```ts
 // 将矢量数据注册到 GlobeData

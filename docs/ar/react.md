@@ -68,7 +68,7 @@ root.render(
       <GlobeView
         initialOptions={{ view: { lng: 136.8815, lat: 35.1709, z: 3000, bearing: 0 }, antialias: false }}
         style={{ display: 'block', width: '100%', height: 320 }}
-        aria-label="خريطة حول محطة ناغويا"
+        aria-label="خريطة المنطقة المحيطة بمحطة القطار"
         controls
         onMapChange={(map) => {
           if (map) map.addLayer({ id: 'basemap', type: 'raster', source: osm });

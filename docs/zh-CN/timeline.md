@@ -253,7 +253,7 @@ export const createSource = (client: DemoServerClient): PointTimelineSource => (
 });
 ```
 
-从已准备地图和地点源的应用程序按以下方式连接。演示中用于测试延迟的区间起始时间为 0 毫秒。将视图对准名古屋站周边，可以确认 2.5 秒时的地点。
+从已准备地图和地点源的应用程序按以下方式连接。演示中用于测试延迟的区间起始时间为 0 毫秒。将地图中心移到演示打开时显示的区域，即可查看各点在 2.5 秒时的位置。
 
 ```ts
 import { createClient } from './providers/server-client.ts';

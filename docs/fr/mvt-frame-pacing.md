@@ -1,6 +1,6 @@
 # Cadence d’affichage des images et réactivité pendant le chargement des tuiles vectorielles
 
-Dans le centre-ville de Nagoya, le temps de latence le plus long pendant une manipulation de panoramique a été réduit de 80 ms à 40 ms en valeur médiane sur 9 essais. Pour le zoom arrière, la réduction est de 80 ms à 40 ms, et pour la rotation, de 120 ms à 40 ms. Le temps nécessaire pour que toutes les tuiles soient chargées après une rotation a également diminué d'environ 100 ms.
+Sur la carte d’une zone urbaine, le délai maximal entre deux mises à jour de l’écran pendant un panoramique a été réduit de 80 ms à 40 ms en valeur médiane sur 9 essais. Pour le zoom arrière, la réduction est de 80 ms à 40 ms, et pour la rotation, de 120 ms à 40 ms. Le temps nécessaire pour que toutes les tuiles soient chargées après une rotation a également diminué d'environ 100 ms.
 
 En revanche, le moment où les nouvelles tuiles deviennent visibles en premier a été retardé d'environ 20 ms pour toutes les manipulations. Aucune amélioration cohérente n'a été observée concernant la réactivité lors d'une seconde manipulation de panoramique pendant le chargement.
 

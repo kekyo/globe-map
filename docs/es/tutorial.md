@@ -231,8 +231,8 @@ Al centrar la vista entre los dos puntos, verá un marcador rojo abajo a la izqu
 ```ts
 // Ubicación del marcador
 const landmarks = [
-  { id: 'station', lng: 136.8815, lat: 35.1709, z: 10, attributes: { name: 'Nagoya station' } },
-  { id: 'castle', lng: 136.8997, lat: 35.1848, z: 10, attributes: { name: 'Nagoya castle' } },
+  { id: 'station', lng: 136.8815, lat: 35.1709, z: 10, attributes: { name: 'Station' } },
+  { id: 'castle', lng: 136.8997, lat: 35.1848, z: 10, attributes: { name: 'Castle' } },
 ];
 
 // Registre la ubicación del marcador en GlobeData
@@ -258,7 +258,7 @@ El método para ajustar la elevación se explica en la guía de altura [(Alinear
 
 ## Conectar dos puntos con una línea
 
-Conectamos la estación de Nagoya y el castillo de Nagoya con una línea. Si pasamos la longitud y latitud de los marcadores secuencialmente a `vertices`, podemos dibujar una línea siguiendo la superficie terrestre.
+Unimos con una línea los marcadores de la estación y del castillo. Si pasamos la longitud y latitud de los marcadores secuencialmente a `vertices`, podemos dibujar una línea siguiendo la superficie terrestre.
 
 ```ts
 // Registrar datos vectoriales en GlobeData

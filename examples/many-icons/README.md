@@ -62,6 +62,6 @@ To keep tile delivery consistent, we also used local tiles to compare the update
 
 With orbiting rectangles, point numbers, leader lines, automatic arrow rotation, and opacity interpolation enabled, one batch per second yielded 22.6 FPS for 10,000 points and 1.8 FPS for 100,000 points. At 100,000 points, each number has five digits, so each point requires an arrow, a rectangle, five digit images, and a line.
 
-The [measurement results (CSV)](./measurements.csv) cover 32 configurations. They include the minimum and maximum of the per-interval 95th percentile frame times, plus the actual frame and update counts. In the `background_data` column, `nagoya` indicates live map tiles and `fixture` indicates a solid-color PNG or a zoom-level-0 Shortbread vector tile.
+The [measurement results (CSV)](./measurements.csv) cover 32 configurations. They include the minimum and maximum of the per-interval 95th percentile frame times, plus the actual frame and update counts. Rows marked `fixture` in the `background_data` column used a solid-color PNG or a zoom-level-0 Shortbread vector tile. All other rows used live OSM tiles.
 
 [Public API for points and icons](../../docs/en/points-and-icons.md)

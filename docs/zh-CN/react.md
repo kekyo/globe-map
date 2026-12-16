@@ -68,7 +68,7 @@ root.render(
       <GlobeView
         initialOptions={{ view: { lng: 136.8815, lat: 35.1709, z: 3000, bearing: 0 }, antialias: false }}
         style={{ display: 'block', width: '100%', height: 320 }}
-        aria-label="名古屋站周边的地图"
+        aria-label="火车站周边地图"
         controls
         onMapChange={(map) => {
           if (map) map.addLayer({ id: 'basemap', type: 'raster', source: osm });

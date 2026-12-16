@@ -1,6 +1,6 @@
 # Regularidade dos intervalos entre quadros e resposta aos comandos durante o carregamento de blocos vetoriais
 
-Na área urbana de Nagoya, o tempo de interrupção mais longo da atualização da tela durante o deslocamento foi reduzido de 80 milissegundos para 40 milissegundos, com a mediana de 9 tentativas. A redução foi de 80 milissegundos para 40 milissegundos no zoom para fora e de 120 milissegundos para 40 milissegundos na rotação. O tempo até que todos os blocos aparecessem após a rotação também diminuiu em cerca de 100 milissegundos.
+No mapa de uma área urbana, o tempo de interrupção mais longo da atualização da tela durante o deslocamento foi reduzido de 80 milissegundos para 40 milissegundos, com a mediana de 9 tentativas. A redução foi de 80 milissegundos para 40 milissegundos no zoom para fora e de 120 milissegundos para 40 milissegundos na rotação. O tempo até que todos os blocos aparecessem após a rotação também diminuiu em cerca de 100 milissegundos.
 
 Por outro lado, o momento em que novos blocos se tornam visíveis em qualquer operação atrasou em cerca de 20 milissegundos. Nenhuma melhoria consistente foi observada na resposta ao realizar um deslocamento novamente durante o carregamento.
 
