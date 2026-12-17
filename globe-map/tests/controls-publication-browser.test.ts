@@ -294,3 +294,43 @@ it.each(['scalar', 'simd'])(
     });
   }
 );
+
+it('pinches around the same ground position with real touch pointers', async () => {
+  const touch = await browser.newContext({
+    viewport: { width: 800, height: 600 },
+    hasTouch: true,
+  });
+  try {
+    const page = await touch.newPage();
+    await page.goto(vite.resolvedUrls!.local[0] + 'tests/browser.html');
+    await page.evaluate(`(async()=>{
+      const h=window.harness;
+      const map=await h.mount({view:{lng:137,lat:35,z:5000,bearing:0,pitch:35}});
+      h.connect();
+      window.anchor=map.unproject({x:520,y:390});
+    })()`);
+    const session = await touch.newCDPSession(page);
+    for (const [i, span] of [100, 200, 100].entries()) {
+      await session.send('Input.dispatchTouchEvent', {
+        type: i === 0 ? 'touchStart' : 'touchMove',
+        touchPoints: [
+          { id: 1, x: 520 - span / 2, y: 390 },
+          { id: 2, x: 520 + span / 2, y: 390 },
+        ],
+      });
+      await page.evaluate(() => new Promise(requestAnimationFrame));
+      const result = await page.evaluate(`({
+        point:window.harness.map.project(window.anchor), z:window.harness.map.getView().z
+      })`);
+      expect(result.z).toBeCloseTo((5000 * 100) / span, 4);
+      expect(result.point.x).toBeCloseTo(520, 2);
+      expect(result.point.y).toBeCloseTo(390, 2);
+    }
+    await session.send('Input.dispatchTouchEvent', {
+      type: 'touchEnd',
+      touchPoints: [],
+    });
+  } finally {
+    await touch.close();
+  }
+});

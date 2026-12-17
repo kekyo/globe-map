@@ -15,9 +15,9 @@ typedef struct GmControls GmControls;
  * @return Owned controller, or NULL for an invalid binding/allocation failure.
  * @remarks No subsequent controller operation allocates memory. */
 GmControls *gm_controls_create(GmValues *values);
-/** @param owner Controller. @return Borrowed 96-byte input, or NULL for NULL owner.
- * @remarks Twelve doubles: client x/y, bounding rectangle left/top/width/height,
- * outer CSS width/height, content inset left/top, content width/height.
+/** @param owner Controller. @return Borrowed 112-byte input, or NULL for NULL owner.
+ * @remarks Fourteen doubles: client x/y, bounding rectangle left/top/width/height,
+ * outer CSS width/height, content inset left/top, content width/height, second client x/y for pairs.
  * Valid until destruction. Write fresh DOM measurements before each command. */
 double *gm_controls_input(GmControls *owner);
 /** Begin/restart a drag at the input position.
@@ -25,6 +25,10 @@ double *gm_controls_input(GmControls *owner);
  * @return Zero success, -1 invalid input without changing gesture state.
  * @remarks Pitch starts from published current values, not an explicit-time query. */
 int gm_controls_begin(GmControls *owner, uint32_t mode);
+/** Starts a two-contact gesture and clears previous release samples.
+ * @param owner Controller with both positions written.
+ * @return Zero on success, -1 on invalid input without changing state. */
+int gm_controls_begin_pair(GmControls *owner);
 /** Consume the next input position using the fixed drag baseline.
  * @param owner Controller. @param time Nonnegative finite command time.
  * @return One when a gesture call succeeds (including zero-delta pan), zero

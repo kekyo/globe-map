@@ -4,6 +4,7 @@
 // https://github.com/kekyo/globe-map
 
 import type { GlobeMap } from './types.ts';
+import { createTouchControls } from './touch-controls.ts';
 import { getCanvasBox } from './canvas-box.ts';
 import { openPointerInput } from './pointer-bindings.ts';
 import { releaseMethods, completeDisposal } from './disposal.ts';
@@ -83,6 +84,7 @@ export const attachPointerControls = (
     );
   const events = new AbortController();
   const input = openPointerInput(map);
+  const touch = createTouchControls(canvas, input);
   const previousTouchAction = canvas.style.touchAction;
   const previousCursor = canvas.style.cursor;
   const previousTabIndex = canvas.tabIndex;
@@ -109,6 +111,7 @@ export const attachPointerControls = (
     const current = pointer;
     pointer = undefined;
     dragOrigin = undefined;
+    touch.cancel();
     input.cancel();
     if (current !== undefined && canvas.hasPointerCapture(current))
       canvas.releasePointerCapture(current);
@@ -178,8 +181,9 @@ export const attachPointerControls = (
     canvas.addEventListener(
       'pointerdown',
       (event) => {
-        if (pointer !== undefined || event.button !== 0 || !event.isPrimary)
-          return;
+        if (pointer !== undefined || event.button !== 0) return;
+        if (event.pointerType === 'touch') return touch.down(event);
+        if (touch.active() || !event.isPrimary) return;
         canvas.focus({ preventScroll: true });
         // Pointer flags reconcile keys pressed before the window gained focus.
         modifiers = modifiers.filter((key) => held(event, key));
@@ -206,6 +210,7 @@ export const attachPointerControls = (
     canvas.addEventListener(
       'pointermove',
       (event) => {
+        if (touch.active()) return touch.move(event);
         if (pointer === undefined || pointer !== event.pointerId) return;
         const samples =
           input.inertia || dragOrigin
@@ -240,6 +245,7 @@ export const attachPointerControls = (
       canvas.addEventListener(
         type,
         (event) => {
+          if (touch.active()) return touch.end(event);
           if (event.pointerId !== pointer) return;
           try {
             if (type === 'pointerup' && input.inertia) {

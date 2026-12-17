@@ -20,7 +20,7 @@ typedef struct { double time, x, y; } InputSample;
 
 struct GmControls {
     GmValues *values;
-    double input[12];
+    double input[14];
     ControlState state;
     InputSample samples[SAMPLE_CAPACITY];
     uint32_t first, count;
@@ -78,6 +78,31 @@ int gm_controls_begin(GmControls *owner, uint32_t mode) {
     return 0;
 }
 
+// Both contacts share one measurement of the transformed canvas.
+static int pair_position(GmControls *owner, ControlState *s) {
+    const double *p = owner->input;
+    double x, y;
+    if (!position(owner, &x, &y)) return 0;
+    double dx = ((p[12] - p[0]) * p[6]) / p[4];
+    double dy = ((p[13] - p[1]) * p[7]) / p[5];
+    s->x = x + dx / 2;
+    s->y = y + dy / 2;
+    s->radius = hypot(dx, dy);
+    return isfinite(s->x) && isfinite(s->y) && isfinite(s->radius);
+}
+
+int gm_controls_begin_pair(GmControls *owner) {
+    if (!owner || !gm_values_has_camera(owner->values)) return -1;
+    count(0);
+    ControlState next = {0};
+    next.mode = 3;
+    next.active = 1;
+    if (!pair_position(owner, &next)) return -1;
+    owner->state = next;
+    owner->count = 0;
+    return 0;
+}
+
 static int gesture(GmControls *owner, uint32_t operation, double a, double b,
                    double x, double y, double to_x, double to_y, double time) {
     count(4);
@@ -91,9 +116,14 @@ int gm_controls_move(GmControls *owner, double time) {
     if (!owner->state.active) return 0;
     ControlState next = owner->state;
     double from_x = next.x, from_y = next.y;
-    if (!position(owner, &next.x, &next.y)) return -1;
     int status = 0, rebase = 0;
-    if (next.mode == 0) {
+    if (next.mode == 3) {
+        double span = next.radius;
+        if (!pair_position(owner, &next)) return -1;
+        if (span > 0 && next.radius > 0 && span != next.radius)
+            status = gesture(owner, 3, span / next.radius, 0, from_x, from_y, 0, 0, time);
+    } else if (!position(owner, &next.x, &next.y)) return -1;
+    else if (next.mode == 0) {
         // Even a zero-delta pan invokes the map command/publication boundary.
         status = gesture(owner, 0, next.x - from_x, next.y - from_y, from_x, from_y, 0, 0, time);
     } else if (next.mode == 1) {
@@ -161,7 +191,7 @@ static InputSample *sample_at(GmControls *owner, uint32_t index) {
 }
 
 void gm_controls_sample(GmControls *owner, double stamp) {
-    if (!owner || !owner->state.active || owner->state.mode == 1 || !isfinite(stamp)) return;
+    if (!owner || !owner->state.active || owner->state.mode == 1 || owner->state.mode == 3 || !isfinite(stamp)) return;
     const ControlState *s = &owner->state;
     if (s->mode == 2 && (s->radius < 8 || !s->angle_valid)) return;
     InputSample next = {stamp, s->mode == 2 ? s->arc : s->x, s->mode == 2 ? 0 : s->y};

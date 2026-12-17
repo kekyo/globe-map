@@ -8,6 +8,8 @@ import type { CanvasBox } from './canvas-box.ts';
 
 /** A native pointer controller borrowing the map's numeric camera owner. */
 export interface PointerInput {
+  /** @returns Whether the map and input have survived observer callbacks. */
+  readonly alive: () => boolean;
   /** Whether this input measures release velocity. */
   readonly inertia: boolean;
   /** @returns The handler clock advanced to the latest accepted map time. */
@@ -21,6 +23,11 @@ export interface PointerInput {
     box: CanvasBox,
     rect: Pick<DOMRectReadOnly, 'left' | 'top' | 'width' | 'height'>
   ) => void;
+  /** Completes a two-contact measurement after write.
+   * @param clientX Second client x. @param clientY Second client y. */
+  readonly writeSecond: (clientX: number, clientY: number) => void;
+  /** Begins a two-contact gesture at the measured positions. */
+  readonly beginPair: () => void;
   /** Starts a drag using the most recent input.
    * @param mode Pan 0, pitch 1, rotation 2. @param stamp Optional device timestamp. */
   readonly begin: (mode: 0 | 1 | 2, stamp?: number) => void;
@@ -78,6 +85,7 @@ export const createPointerInput = (
   };
   return {
     inertia,
+    alive: () => !!owner,
     now: () =>
       owner
         ? core.api.gm_values_input_time(values, performance.now())
@@ -98,6 +106,17 @@ export const createPointerInput = (
       input[9] = box.top;
       input[10] = box.width;
       input[11] = box.height;
+    },
+    writeSecond: (clientX, clientY) => {
+      active();
+      const input = core.doubles(pointer, 14);
+      input[12] = clientX;
+      input[13] = clientY;
+    },
+    beginPair: () => {
+      active();
+      if (core.api.gm_controls_begin_pair(owner))
+        throw new RangeError('Invalid touch positions.');
     },
     begin: (mode, stamp) => {
       active();

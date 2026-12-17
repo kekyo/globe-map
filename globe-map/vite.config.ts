@@ -443,6 +443,7 @@ export default defineConfig({
           '_gm_controls_create',
           '_gm_controls_input',
           '_gm_controls_begin',
+          '_gm_controls_begin_pair',
           '_gm_controls_move',
           '_gm_controls_sample',
           '_gm_controls_end',
