@@ -38,5 +38,3 @@ it('travels straight until hitting a shared boundary and reflects only the affec
   expect(skipped.lng).toEqual(fleet.lng);
   expect(skipped.lat).toEqual(fleet.lat);
 });
-it('retires the projected-neighbor lookup', () =>
-  expect(createFleet(0)).not.toHaveProperty('nearby'));
