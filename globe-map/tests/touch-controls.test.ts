@@ -277,4 +277,89 @@ describe.each(['scalar', 'simd'] as const)('%s touch controls', (wasm) => {
       f.dispose();
     }
   });
+
+  it('locks pitch to the initial vertical motion and restores the starting angle after clamping', async () => {
+    const f = await mount(wasm, {}, {}, initial);
+    try {
+      f.send('pointerdown', 1, 340, 300, 0);
+      f.send('pointerdown', 2, 460, 300, 0);
+      for (const [x, y, pitch] of [
+        [0, 297, 35],
+        [0, 260, 45],
+        [12, 30, 87],
+        [0, 300, 35],
+        [0, 480, 0],
+      ]) {
+        f.send('pointermove', 1, 340 - x, y, 10);
+        f.send('pointermove', 2, 460 + x, y, 10);
+        f.frame();
+        const v = f.view.getView();
+        if (y === 30) {
+          expect(v.pitch).toBeGreaterThan(80);
+          expect(v.pitch).toBeLessThan(90);
+        } else expect(v.pitch).toBeCloseTo(pitch, 6);
+        expect(v.bearing).toBe(0);
+        expect(v.z).toBe(5000);
+      }
+    } finally {
+      f.dispose();
+    }
+  });
+
+  it.each([
+    [310, 300, 490, 300],
+    [370, 270, 490, 270],
+    [340, 320, 460, 280],
+  ])(
+    'keeps a pinch, diagonal pan or twist from turning into pitch (%s)',
+    async (x1, y1, x2, y2) => {
+      const f = await mount(wasm, {}, false, initial);
+      try {
+        f.send('pointerdown', 1, 340, 300, 0);
+        f.send('pointerdown', 2, 460, 300, 0);
+        for (const offset of [0, -40]) {
+          f.send('pointermove', 1, x1, y1 + offset, 10);
+          f.send('pointermove', 2, x2, y2 + offset, 10);
+          f.frame();
+          expect(f.view.getView().pitch).toBe(initial.pitch);
+        }
+        expect(f.view.getView().lat).not.toBe(initial.lat);
+      } finally {
+        f.dispose();
+      }
+    }
+  );
+
+  it('honours altitude limits over space and when pinching near the polar horizon', async () => {
+    const start = { ...initial, lat: 85, z: 40_000_000, pitch: 0 };
+    const f = await mount(wasm, {}, false, start);
+    try {
+      expect(f.view.camera.unproject({ x: 400, y: 40 })).toBeNull();
+      f.send('pointerdown', 1, 300, 40, 0);
+      f.send('pointerdown', 2, 500, 40, 0);
+      f.send('pointermove', 1, 350, 40, 10);
+      f.send('pointermove', 2, 450, 40, 10);
+      f.frame();
+      expect(f.view.getView()).toEqual({ ...start, z: 50_000_000 });
+      f.send('pointermove', 1, 330, 40, 20);
+      f.send('pointermove', 2, 430, 40, 20);
+      f.frame();
+      const polarLongitude = f.view.getView().lng;
+      expect(polarLongitude).not.toBe(start.lng);
+      f.send('pointercancel', 1, 330, 40, 30);
+      f.send('pointerdown', 1, 340, 224, 40);
+      f.send('pointerdown', 2, 460, 224, 40);
+      for (const half of [72, 50, 60]) {
+        f.send('pointermove', 1, 400 - half, 224, 50);
+        f.send('pointermove', 2, 400 + half, 224, 50);
+        f.frame();
+        const v = f.view.getView();
+        expect(v.lat).toBeLessThanOrEqual(85.052);
+        expect(Math.abs(v.lng - polarLongitude)).toBeLessThan(30);
+        expect(v.z).toBeLessThanOrEqual(50_000_000);
+      }
+    } finally {
+      f.dispose();
+    }
+  });
 });

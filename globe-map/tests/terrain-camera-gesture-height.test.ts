@@ -50,7 +50,7 @@ it.each(['scalar', 'simd'] as const)(
       view.bindSurface(surface, terrain.native(), 1);
       const origin = { x: 400, y: 300 },
         destination = { x: 100, y: 300 };
-      for (const operation of ['pan', 'orient']) {
+      for (const operation of ['pan', 'orient', 'touch']) {
         view.setView(
           { lng: -0.015, lat: 0.005, z: 1000, bearing: 0, pitch: 0 },
           0
@@ -60,7 +60,29 @@ it.each(['scalar', 'simd'] as const)(
           anchor = view.camera.pickSurface(origin)!;
         expect(height).toBeGreaterThan(5000);
         if (operation === 'pan') view.pan(-300, 0, origin, 0);
-        else view.orient(5, 0, origin, destination, 0);
+        else if (operation === 'orient')
+          view.orient(5, 0, origin, destination, 0);
+        else {
+          const input = view.createPointerInput();
+          const box = {
+            width: 800,
+            height: 600,
+            left: 0,
+            top: 0,
+            outerWidth: 800,
+            outerHeight: 600,
+          };
+          try {
+            input.write(340, 300, box, box);
+            input.writeSecond(460, 300);
+            input.beginPair();
+            input.write(40, 300, box, box);
+            input.writeSecond(160, 300);
+            input.move(0);
+          } finally {
+            input.dispose();
+          }
+        }
         expect(view.getView().z).toBeCloseTo(height, 6);
         expect(view.read(undefined).z.target).toBeCloseTo(height, 6);
         const projected = view.camera.project(anchor)!;

@@ -8,8 +8,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+typedef enum { PAIR_PENDING, PAIR_TRANSFORM, PAIR_PITCH } PairMode;
+
 typedef struct {
     uint32_t mode;
+    PairMode pair;
     int active, angle_valid, rotating;
     double twist;
     double x, y, pitch_x, pitch_y, pitch;
@@ -54,6 +57,16 @@ static int position(GmControls *owner, double *x, double *y) {
     return isfinite(*x) && isfinite(*y);
 }
 
+static int pitch_origin(GmControls *owner, ControlState *s) {
+    // Pure published current matches pointerdown; queued values stay hidden.
+    const unsigned char *values = gm_values_read(owner->values, 0, 0, 0);
+    if (!values) return 0;
+    memcpy(&s->pitch, values + 4 * sizeof(double), sizeof(double));
+    s->pitch_x = s->x;
+    s->pitch_y = s->y;
+    return isfinite(s->pitch);
+}
+
 int gm_controls_begin(GmControls *owner, uint32_t mode) {
     if (!owner) return -1;
     count(0);
@@ -61,12 +74,7 @@ int gm_controls_begin(GmControls *owner, uint32_t mode) {
     ControlState next = {0}; next.mode = mode; next.active = 1;
     if (!position(owner, &next.x, &next.y)) return -1;
     if (mode == 1) {
-        // Pure published current matches pointerdown; queued values stay hidden.
-        const unsigned char *values = gm_values_read(owner->values, 0, 0, 0);
-        if (!values) return -1;
-        memcpy(&next.pitch, values + 4 * sizeof(double), sizeof(double));
-        if (!isfinite(next.pitch)) return -1;
-        next.pitch_x = next.x; next.pitch_y = next.y;
+        if (!pitch_origin(owner, &next)) return -1;
     } else if (mode == 2) {
         next.center_x = owner->input[10] / 2; next.center_y = owner->input[11] / 2;
         next.radius = hypot(next.x - next.center_x, next.y - next.center_y);
@@ -100,7 +108,7 @@ int gm_controls_begin_pair(GmControls *owner) {
     ControlState next = {0};
     next.mode = 3;
     next.active = 1;
-    if (!pair_position(owner, &next)) return -1;
+    if (!pair_position(owner, &next) || !pitch_origin(owner, &next)) return -1;
     owner->state = next;
     owner->count = 0;
     return 0;
@@ -129,6 +137,25 @@ static double pair_rotation(const ControlState *previous, ControlState *next) {
     return copysign(threshold, next->twist) - next->twist;
 }
 
+// Only defer an initially vertical motion. Bound the change in the vector
+// between the fingers, covering both spread and twist in canvas pixels.
+static PairMode classify_pair(const ControlState *start, const ControlState *next) {
+    double x = next->x - start->x, y = next->y - start->y;
+    double dx = next->radius * cos(next->angle) - start->radius * cos(start->angle);
+    double dy = next->radius * sin(next->angle) - start->radius * sin(start->angle);
+    if (hypot(dx, dy) > fmin(6, start->radius * .08) || fabs(y) < 2 * fabs(x))
+        return PAIR_TRANSFORM;
+    if (fabs(y) < 6) {
+        // With a fixed midpoint, even small changes in span are a pinch.
+        if (fabs(y) < 1e-10 && hypot(dx, dy) > 1e-10) return PAIR_TRANSFORM;
+        return PAIR_PENDING;
+    }
+    // Require both fingers to travel vertically in the same direction.
+    if (fabs(y - dy / 2) < 2 * fabs(x - dx / 2) ||
+        fabs(y + dy / 2) < 2 * fabs(x + dx / 2)) return PAIR_TRANSFORM;
+    return PAIR_PITCH;
+}
+
 int gm_controls_move(GmControls *owner, double time) {
     if (!owner) return -1;
     count(1);
@@ -140,16 +167,20 @@ int gm_controls_move(GmControls *owner, double time) {
     if (next.mode == 3) {
         double span = next.radius;
         if (!pair_position(owner, &next)) return -1;
-        double factor = span > 0 && next.radius > 0 ? span / next.radius : 1;
-        if (fabs(factor - 1) < 1e-12) factor = 1;
-        double bearing = pair_rotation(&owner->state, &next);
-        if (factor != 1 || bearing != 0 || next.x != from_x || next.y != from_y)
-            status = gesture(owner, GM_GESTURE_PAIR, factor, bearing, from_x, from_y, next.x, next.y, time);
+        if (next.pair == PAIR_PENDING) next.pair = classify_pair(&owner->state, &next);
+        if (next.pair == PAIR_PENDING) return 0;
+        if (next.pair == PAIR_TRANSFORM) {
+            double factor = span > 0 && next.radius > 0 ? span / next.radius : 1;
+            if (fabs(factor - 1) < 1e-12) factor = 1;
+            double bearing = pair_rotation(&owner->state, &next);
+            if (factor != 1 || bearing != 0 || next.x != from_x || next.y != from_y)
+                status = gesture(owner, GM_GESTURE_PAIR, factor, bearing, from_x, from_y, next.x, next.y, time);
+        }
     } else if (!position(owner, &next.x, &next.y)) return -1;
-    else if (next.mode == 0) {
+    if (next.mode == 0) {
         // Even a zero-delta pan invokes the map command/publication boundary.
         status = gesture(owner, 0, next.x - from_x, next.y - from_y, from_x, from_y, 0, 0, time);
-    } else if (next.mode == 1) {
+    } else if (next.mode == 1 || next.pair == PAIR_PITCH) {
         if (next.y != from_y) {
             // Use the fixed drag baseline, not the previously clamped angle.
             // Tilt and anchor translation share one command on the initial X line.
@@ -161,7 +192,7 @@ int gm_controls_move(GmControls *owner, double time) {
             memcpy(&current, values + 4 * sizeof(double), sizeof(double));
             status = gesture(owner, 6, 0, target - current, next.pitch_x, from_y, next.pitch_x, next.y, time);
         }
-    } else if (next.radius >= 8) {
+    } else if (next.mode == 2 && next.radius >= 8) {
         double x = next.x - next.center_x, y = next.y - next.center_y;
         if (!isfinite(x) || !isfinite(y)) return -1;
         if (hypot(x, y) < 8) { next.angle_valid = 0; rebase = 1; }
