@@ -47,12 +47,42 @@ In React, pass the same settings to the `controls` prop of `GlobeView`.
 
 To pause pointer interaction, call `controls.release()` on the object returned by `attachPointerControls`. Other components can still call `setView` and `zoomTo`. To resume pointer interaction, call `attachPointerControls` again on the same canvas.
 
+### Touch gestures
+
+`attachPointerControls(map, canvas)` uses `direct` mode by default. Drag with one finger to pan. A quick swipe continues briefly after you lift your finger. With two fingers, you grab the ground under their midpoint.
+
+- Spread your fingers to zoom in or pinch them together to zoom out. Move the midpoint to pan while zooming or rotating.
+- Start by moving both fingers together vertically to tilt. Move up toward the horizon or down toward a top-down view. Lift your fingers before switching from tilt to another gesture.
+- Rotation starts beyond 15° of twist. A 20° twist turns the map by 5°. Small reversals then turn it back. Rotation pauses when the fingers are less than 48 CSS pixels apart and stops on release.
+
+Set `touch.rotationThreshold` to a nonnegative angle in degrees. Set `touch.rotate`, `touch.zoom` or `touch.pitch` to `false` to disable rotation, pinch zoom or tilt independently.
+
+### Scrolling the page
+
+For maps on a long page, choose `cooperative` per canvas. Swipe vertically with one finger to scroll the page. To move the map, put both fingers down before scrolling starts. [Once the browser starts scrolling](https://www.w3.org/TR/pointerevents3/#determining-supported-direct-manipulation-behavior), lift your fingers and try again. Tilt is off by default in this mode so you can pan vertically. Set `pitch: true` to enable tilt.
+
+This example inspects the surface at a tap. `onTap` receives coordinates in CSS pixels from the top left of the canvas content area.
+
+```ts
+const controls = attachPointerControls(map, canvas, {
+  touch: {
+    mode: 'cooperative',
+    onTap: point => console.log(map.pickSurface(point)),
+  },
+});
+```
+
+Two taps within 300 ms and 24 CSS pixels halve the altitude around the second tap. The same minimum altitude and camera interpolation settings apply as for `zoomBy`.
+
+Your finger can move up to 4 CSS pixels during a tap without moving the map. A single tap calls `onTap` once after the double-tap window. Double taps, drags and two-finger gestures skip the callback. Set `doubleTapZoom: false` to disable double-tap zoom and receive single taps on release.
+
 ## Inspect a point on click
 
 `pickSurface` takes a screen position and returns the longitude, latitude, and height of the rendered surface there. It returns `null` if the pointer is over space or outside the canvas. This example assumes a canvas with no border, padding, or CSS transforms.
 
 ```ts
 canvas.addEventListener('click', (event) => {
+  if (event.pointerType === 'touch') return; // Handle touch selection in onTap.
   const rect = canvas.getBoundingClientRect();
   const ground = map.pickSurface({
     x: event.clientX - rect.left,

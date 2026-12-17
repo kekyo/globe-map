@@ -47,12 +47,42 @@ const controls = attachPointerControls(map, canvas, {
 
 要暂时停止交互，请调用 `attachPointerControls` 返回的 `controls.release()`。来自其他组件的 `setView` 和 `zoomTo` 仍可继续使用。若要重新启用指针操作，请在同一画布上再次调用 `attachPointerControls`。
 
+### 触控手势
+
+`attachPointerControls(map, canvas)` 默认使用 `direct` 模式。用一根手指拖动地图，快速滑动后松手，地图会继续滑行一小段距离。用两根手指按住地图时，操作以两指中点下方的地表为基准。
+
+- 两指张开放大，合拢缩小。缩放或旋转的同时，移动两指的中点即可平移地图。
+- 开始时双指同时向上滑动，视角便向地平线倾斜。向下滑动可回到俯视视角。要从调整倾角切换到其他手势，请先抬起手指。
+- 双指转动超过 15° 后，地图只旋转超出的角度。例如，双指转动 20° 时，地图旋转 5°。之后可以向反方向微调。两指间距小于 48 个 CSS 像素时暂停旋转，松手即停止旋转。
+
+`touch.rotationThreshold` 指定开始旋转的角度，单位为度，取值须大于或等于 0。将 `touch.rotate`、`touch.zoom` 或 `touch.pitch` 设为 `false`，可分别禁用旋转、双指缩放或倾斜。
+
+### 滚动页面
+
+在长页面中，可以为每幅地图单独选择 `cooperative` 模式。单指上下滑动可以滚动页面。要移动地图，请在页面开始滚动前放下两根手指。[浏览器开始滚动页面后](https://www.w3.org/TR/pointerevents3/#determining-supported-direct-manipulation-behavior)，请抬起手指重新操作。此模式默认禁用倾斜，便于上下平移地图。设置 `pitch: true` 可启用倾斜。
+
+下例查询轻触位置的地表信息。`onTap` 接收的坐标以画布内容区的左上角为原点，单位为 CSS 像素。
+
+```ts
+const controls = attachPointerControls(map, canvas, {
+  touch: {
+    mode: 'cooperative',
+    onTap: point => console.log(map.pickSurface(point)),
+  },
+});
+```
+
+如果两次轻触的时间间隔不超过 300 毫秒，位置相距不超过 24 个 CSS 像素，地图会以第二次轻触的位置为中心，将高度减半。最低高度和相机插值设置与 `zoomBy` 相同。
+
+轻触时手指移动不超过 4 个 CSS 像素，地图会保持不动。单击时，双击判定时间结束后调用一次 `onTap`。双击、拖动和双指操作都不会触发该回调。设置 `doubleTapZoom: false` 可禁用双击放大，并在轻触后抬起手指时立即收到通知。
+
 ## 查询点击位置的信息
 
 `pickSurface` 从屏幕位置返回已渲染地表经度、纬度和高度。指向宇宙或画布外部时返回 `null`。以下示例适用于无边框、无内边距且无 CSS 变换的画布。
 
 ```ts
 canvas.addEventListener('click', (event) => {
+  if (event.pointerType === 'touch') return; // 通过 onTap 处理触控选择。
   const rect = canvas.getBoundingClientRect();
   const ground = map.pickSurface({
     x: event.clientX - rect.left,

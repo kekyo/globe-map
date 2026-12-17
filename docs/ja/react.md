@@ -4,7 +4,7 @@ React アプリでは `globe-map/react` から二つのコンポーネントを�
 
 ## 地図をページに配置する
 
-次のコンポーネントをページに配置すると、日本付近を中心にした地球儀が現れます。`GlobeDataProvider` がデータを用意し、`controls` でドラッグとホイール操作が有効になります。高さは CSS で指定します。
+次のコンポーネントをページに配置すると、日本付近を中心にした地球儀が現れます。`GlobeDataProvider` がデータを用意し、`controls` でドラッグ、ホイール、タッチ操作が有効になります。高さは CSS で指定します。
 
 ```tsx
 import { GlobeDataProvider, GlobeView } from 'globe-map/react';
@@ -20,6 +20,14 @@ export const MapPanel = () => (
   </GlobeDataProvider>
 );
 ```
+
+`controls` を省略するか `false` にすると、地図は表示専用です。`controls={true}` では1本指で地図を動かせます。地図の上でも1本指でページを縦にスクロールしたい場合は、上の例の `controls` を次のように書き換えます。
+
+```tsx
+controls={{ touch: { mode: 'cooperative', rotate: false } }}
+```
+
+この設定では2本指で地図を移動、拡大・縮小できます。回転と傾きは無効です。タップで地点を選ぶには `touch.onTap` に関数を渡します。`GlobeView` は [`attachPointerControls` と同じ設定](./view-and-controls.md#指で地図を動かす)を受け取ります。
 
 ## データを準備して地図に重ねる
 
@@ -96,7 +104,7 @@ window.addEventListener('pagehide', (event) => {
 次の例では東京周辺の地球儀と全体図を並べます。
 
 `GlobeView` は、 `globe-map/react` に定義されているので、これをインポートして参照します。
-東京周辺の地図では `controls` を指定しているので、ドラッグとホイールで視点を変えられます。
+東京周辺の地図では `controls` を指定しているので、ドラッグ、ホイール、タッチ操作で視点を変えられます。
 全体図の上でホイールを回すと、ページがスクロールします。`controls` は表示中も切り替え可能です。
 
 ```tsx

@@ -40,6 +40,6 @@ const stop = layers.subscribe(showLayers);
 | وجهة الاستيراد | واجهة API الرئيسية |
 | --- | --- |
 | `globe-map` | دوال لإنشاء بيانات الكرة الأرضية `createGlobeData`، ووظائف للتعامل مع شبكات الارتفاع وأوقات التشغيل، وأنواع TypeScript مثل `GlobeMap` و `PointInput`. [التعريفات المفتوحة](../../globe-map/src/index.ts) |
-| `globe-map/controls` | تُخصص `attachPointerControls` السحب والتدوير إلى القماش. [التحكم بالإشارة](./view-and-controls.md#التحكم-بالمؤشر) |
+| `globe-map/controls` | يفعّل `attachPointerControls` السحب وعجلة الفأرة وإيماءات اللمس. استخدم `touch` في `PointerControlsOptions` لضبط تمرير الصفحة وزاوية بدء الدوران وإشعارات النقر. [التحكم بالإشارة](./view-and-controls.md#التحكم-بالمؤشر) |
 | `globe-map/react` | يمكن مشاركة البيانات باستخدام `GlobeDataProvider` و `GlobeView` والوحدات المقترنة، والتحكم في الخريطة من مكونات React. [عرض الخريطة باستخدام React](./react.md) |
 | `globe-map/benchmark` | يمكن إعادة إنتاج نفس ظروف التصيير باستخدام `createBenchmark`. عند قياس خريطة التطبيق نفسه، استخدم `createObservedGlobeData`. [قياس التصيير](./rendering.md#قياس-أداء-التصيير-في-ظروف-متطابقة) |

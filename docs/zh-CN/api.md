@@ -40,6 +40,6 @@ const stop = layers.subscribe(showLayers);
 | 导入路径 | 主要公开 API |
 | --- | --- |
 | `globe-map` | 用于创建地理数据的 `createGlobeData`、处理高度网格和播放时间的函数，以及 `GlobeMap`、`PointInput` 等 TypeScript 类型。[公开定义](../../globe-map/src/index.ts) |
-| `globe-map/controls` | 使用 `attachPointerControls` 将拖拽和滚轮操作绑定到画布上。[指针操作](./view-and-controls.md#使用指针操作地图) |
+| `globe-map/controls` | `attachPointerControls` 启用拖拽、滚轮和触控手势。使用 `PointerControlsOptions` 的 `touch` 选项可以设置页面滚动、旋转起始角度和轻触通知。 [指针操作](./view-and-controls.md#使用指针操作地图) |
 | `globe-map/react` | 通过 `GlobeDataProvider`、`GlobeView` 和钩子共享数据，从而可以从 React 组件中操作地图。[在 React 中显示地图](./react.md) |
 | `globe-map/benchmark` | 使用 `createBenchmark` 可以重现相同的渲染条件。若要测量应用自身的地图，请使用 `createObservedGlobeData`。[测量渲染](./rendering.md#在相同条件下测量渲染性能) |

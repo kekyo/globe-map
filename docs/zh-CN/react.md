@@ -4,7 +4,7 @@
 
 ## 将地图放置到页面中
 
-在页面中放置以下组件，将显示以日本附近为中心的地球仪。`GlobeDataProvider` 准备数据，`controls` 启用拖拽和滚轮操作。高度通过 CSS 指定。
+在页面中放置以下组件，将显示以日本附近为中心的地球仪。`GlobeDataProvider` 准备数据，`controls` 启用拖拽、滚轮和触控手势。高度通过 CSS 指定。
 
 ```tsx
 import { GlobeDataProvider, GlobeView } from 'globe-map/react';
@@ -20,6 +20,14 @@ export const MapPanel = () => (
   </GlobeDataProvider>
 );
 ```
+
+省略 `controls` 或将其设为 `false` 时，地图仅供查看。设置 `controls={true}` 可用单指平移地图。要在地图上用单指竖直滚动页面，请将上例中的 `controls` 替换为以下属性。
+
+```tsx
+controls={{ touch: { mode: 'cooperative', rotate: false } }}
+```
+
+此设置允许用双指平移和缩放地图，同时禁用旋转和倾斜。向 `touch.onTap` 传入函数即可选择地点。`GlobeView` 支持[与 `attachPointerControls` 相同的设置](./view-and-controls.md#触控手势)。
 
 ## 准备数据并叠加到地图上
 
@@ -96,7 +104,7 @@ window.addEventListener('pagehide', (event) => {
 下一个示例将并排显示东京周边的地球仪和整体图。
 
 `GlobeView` 定义在 `globe-map/react` 中，因此导入并引用它。
-在东京周边的地图中指定了 `controls`，因此可以通过拖拽和滚轮来改变视角。
+东京周边的地图启用了 `controls`，可以通过拖拽、滚轮和触控手势改变视角。
 在整体图上滚动滚轮，页面将滚动。`controls` 即使在显示中也可切换。
 
 ```tsx

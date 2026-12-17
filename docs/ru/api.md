@@ -40,6 +40,6 @@ const stop = layers.subscribe(showLayers);
 | Целевой импорт | Основные публичные API |
 | --- | --- |
 | `globe-map` | Функции для создания географических данных `createGlobeData`, работающие с высотными сетками и временем воспроизведения, а также TypeScript-типы, такие как `GlobeMap` и `PointInput`. [Публичные определения](../../globe-map/src/index.ts) |
-| `globe-map/controls` | `attachPointerControls` назначает перетаскивание и колесо прокрутки на холст. [Управление указателем](./view-and-controls.md#управление-с-помощью-указателя) |
+| `globe-map/controls` | `attachPointerControls` включает перетаскивание, управление колёсиком и сенсорные жесты. Поле `touch` в `PointerControlsOptions` задаёт прокрутку страницы, порог поворота и обработчик касаний. [Управление указателем](./view-and-controls.md#управление-с-помощью-указателя) |
 | `globe-map/react` | Используя `GlobeDataProvider`, `GlobeView` и хуки, можно разделять данные и управлять картой из компонентов React. [Отображение карты в React](./react.md) |
 | `globe-map/benchmark` | С помощью `createBenchmark` можно воспроизвести одинаковые условия отрисовки. Для измерения собственной карты приложения используйте `createObservedGlobeData`. [Измерение отрисовки](./rendering.md#измерение-производительности-отрисовки-в-одинаковых-условиях) |
