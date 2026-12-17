@@ -8,6 +8,13 @@ If you're building your first map, follow the [tutorial](./tutorial.md) to displ
 
 | Task | API | Guide |
 | --- | --- | --- |
+| Inspect source layers before opening the map | `readMvtMetadata` | [Vector tiles](./sources-and-layers.md) |
+| Load elevation tiles for the current view | `map.createTerrainProvider` | [Terrain](./terrain-and-heights.md) |
+| Import GeoJSON features | `convertGeoJson`, `source.replaceGeometry` | [Vectors](./vector-layers.md) |
+| Filter features and join lines | `setFeatureFilter`, `getDisplayedFeatureIds`, `getJoinedLines` | [Vector tiles](./sources-and-layers.md) |
+| Pick icons and labels | `map.setSymbolLayout`, `map.pickSymbol` | [Points and icons](./points-and-icons.md) |
+| Animate and highlight buildings | `setBuildingMode`, `getBuildingScale`, `setBuildingHighlight` | [Vector tiles](./sources-and-layers.md) |
+| Measure draw calls and GPU time | `view.startGpuMeasurement`, `view.resources` | [Rendering](./rendering.md) |
 | Add map tiles and display attribution | `data.addSource`, `map.addLayer`, `map.getAttributions` | [Sources and layers](./sources-and-layers.md) |
 | Update point coordinates and attributes and change icons | `updateMany` and `observePoint` on a point source, `setFeatureStyles` on an icon layer | [Points and icons](./points-and-icons.md) |
 | Draw roads and buildings and read their attributes on click | `replaceFeatures` on a vector source, `pickExtrusion` on a layer, `pickBuilding` on a vector tile map | [Your own features](./vector-layers.md) and [features in tiles](./sources-and-layers.md#inspect-the-attributes-of-loaded-features) |

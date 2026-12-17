@@ -229,3 +229,51 @@ if (hit) {
   console.log(hit.footprintId, feature?.properties, feature?.originalId);
 }
 ```
+
+## استعراض البلاطات المتجهة وتصفيتها
+
+تقرأ `readMvtMetadata` مستند TileJSON دون تنزيل بلاطات الخريطة. عند تغيير الخدمة ألغِ الطلب السابق باستخدام `controller.abort()`. غياب `metadata.layers` يعني أن الخدمة لم ترسل قائمة، أما القائمة الفارغة فتعني عدم توفر طبقات. نطاق التكبير لكل طبقة هو النطاق المشترك بينها وبين الخدمة. مرّر `metadata` إلى المصدر لاستخدام الإعدادات مجددًا.
+
+```ts
+import { readMvtMetadata } from 'globe-map';
+
+const controller = new AbortController();
+const metadata = await readMvtMetadata(tileJsonUrl, controller.signal);
+for (const [name, range] of metadata.layers ?? []) {
+  console.log(name, range.minZoom, range.maxZoom);
+}
+const source = data.addSource({ id: 'streets', type: 'mvt-xyz', metadata });
+```
+
+لرسم السكك الحديدية على حدة، استبعد المعالم نفسها من الخريطة الأساسية. يتغير عرض الخط تدريجيًا من بكسلين عند المستوى 10 إلى 6 بكسلات عند المستوى 14 ويثبت عند الحدين خارج هذا النطاق. تظهر الجسور فوق الطرق والأنفاق تحتها، وتُرسم الأنفاق بخط متقطع بدءًا من المستوى 14.
+
+```ts
+const rail = ['in', ['get', 'class'], ['literal', ['rail', 'transit']]];
+basemap.setTheme({ layers: { transportation: {
+  filter: ['!', rail],
+  lineWidth: ['interpolate', ['linear'], ['zoom'], 10, 2, 14, 6],
+  bridgeFilter: ['==', ['get', 'brunnel'], 'bridge'],
+  tunnelFilter: ['==', ['get', 'brunnel'], 'tunnel'],
+} } });
+const trains = map.addLayer({
+  id: 'railways', type: 'line', source: osm, sourceLayer: 'transportation',
+  filter: rail, joinBy: ['name', 'class'],
+  paint: { lines: 'lines', color: '#606060', width: 2, dash: [4, 2] },
+});
+```
+
+استخدم `setFeatureFilter` على طبقة `line` أو `fill` أو `icons` لتغيير اختيار المعالم المحمّلة. مرّر `null` لإزالة المرشح. إذا كان التعبير غير صالح يبقى الاختيار السابق. تُرجع `getDisplayedFeatureIds()` معرّفات المعالم المطابقة للشرط ونوع الشكل. يمكنك عرض المعالم الأصلية عبر `getMvtFeatures`.
+
+تُرجع `get` القيمة `null` عند غياب الخاصية، وتختار `coalesce` أول قيمة غير `null`. تُرجع `geometry-type` أحد الأنواع `point` أو `line` أو `polygon`، وتُرجع `zoom` مستوى العرض. تحافظ المقارنة على أنواع القيم. استخدم `in` مع مصفوفة `literal` للتحقق من العضوية، و`all` لتحقق كل الشروط، و`any` لتحقق أحدها، و`!` للنفي. (`==`, `!=`, `>`, `>=`, `<`, `<=`)
+
+تصل `joinBy` الأطراف ذات الخصائص المتطابقة عندما يكون مسار الوصل وحيدًا، فتحافظ على تباعد الشرطات. يحتوي كل مسار في `getJoinedLines()` على `featureIds` بالترتيب وإحداثيات `vertices`. مرّر الإحداثيات إلى `data.createLineLabelPath` واستدعِ `setLineLabels` ثم حرّر مرجعك. تحتفظ الطبقة بمرجعها. [MVT](../../globe-map/tests/mvt-inspector.html)
+
+## ارتفاع المباني وتمييزها
+
+عند عكس الحركة تبدأ من الارتفاع المعروض. تتراوح قيمة `getBuildingScale()` من 0 للمسقط الأفقي إلى 1 للارتفاع الكامل. مرّر `footprintId` من `pickBuilding` إلى `setBuildingHighlight` لتلوين هذا المسقط وحده في العرض الحالي. مرّر `null` لإلغاء التمييز.
+
+```ts
+basemap.setBuildingMode('flat', { mode: 'feedback', durationMs: 500 });
+const building = basemap.pickBuilding(point);
+if (building) basemap.setBuildingHighlight(building.footprintId, '#ff9900');
+```

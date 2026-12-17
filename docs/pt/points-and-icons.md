@@ -184,3 +184,16 @@ Os rótulos de rota aparecem no ponto médio do trecho que parece mais longo con
 O caminho retornado por `data.createLineLabelPath` pode ser exibido em outras vistas que utilizam os mesmos dados. O `setLineLabels` substitui todos os rótulos dessa camada de uma vez. Pode ser removido usando `icons.setLineLabels([])`.
 
 ![Seta amarela apontando para a direita e a palavra japonesa para “rota” ao longo do caminho.](../../images/marker-and-label.png)
+
+## Selecionar ícones e rótulos
+
+`map.pickSymbol({ x, y })` recebe pixels CSS a partir do canto superior esquerdo da tela de desenho. Retorna o símbolo em primeiro plano no último quadro ou `undefined`. `layerId` identifica a camada. Para `icon`, `id` identifica o ponto. Para `line-label`, identifica o rótulo ou, por padrão, a imagem. Consulte a feição MVT original com `sourceLayer` e `featureId`.
+
+As camadas do mesmo `group` reservam espaço por `priority` decrescente. O valor padrão é 0. Em caso de empate, vence a camada superior. Use `preferredId` para priorizar um símbolo, omita-o para restaurar a ordem ou passe `null` para permitir sobreposições.
+
+```ts
+map.setSymbolLayout('cities', { group: 'names', priority: 10 });
+map.setSymbolLayout('towns', { group: 'names', preferredId: townId });
+map.setSymbolLayout('towns', { group: 'names' });
+map.setSymbolLayout('towns', null);
+```

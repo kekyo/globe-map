@@ -184,3 +184,16 @@ icons.setLineLabels([{
 Путь, возвращаемый `data.createLineLabelPath`, может отображаться в других видах, использующих те же данные. `setLineLabels` заменяет все подписи этого слоя. Их можно удалить с помощью `icons.setLineLabels([])`.
 
 ![Жёлтая стрелка указывает вправо. Вдоль пути идёт японская надпись со значением «маршрут».](../../images/marker-and-label.png)
+
+## Выбор значков и подписей
+
+`map.pickSymbol({ x, y })` принимает координаты в CSS-пикселях от левого верхнего угла холста. Результат — верхний символ последнего кадра или `undefined`. `layerId` указывает слой. Для `icon` поле `id` обозначает точку, для `line-label` — подпись или по умолчанию её изображение. Используйте `sourceLayer` и `featureId` для доступа к исходному объекту MVT.
+
+Слои одной группы `group` получают место по убыванию `priority`. Значение по умолчанию равно 0. При равном приоритете выигрывает верхний слой. Задайте `preferredId`, чтобы отдать приоритет выбранному символу, опустите его для восстановления порядка или передайте `null` для разрешения наложений.
+
+```ts
+map.setSymbolLayout('cities', { group: 'names', priority: 10 });
+map.setSymbolLayout('towns', { group: 'names', preferredId: townId });
+map.setSymbolLayout('towns', { group: 'names' });
+map.setSymbolLayout('towns', null);
+```

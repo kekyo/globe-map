@@ -2,6 +2,21 @@
 
 地点の ID と座標を `points` ソースに登録し、`icons` レイヤーで画像を描きます。同じソースに複数のレイヤーを重ねると、同じ地点に異なる大きさや向きの画像を表示できます。
 
+## 画面上のアイコンや地名を選ぶ
+
+`map.pickSymbol({ x, y })` は、最後に描画した画面で指定位置に重なる記号のうち、最前面のものを返します。座標の単位はキャンバス左上からの CSS ピクセルです。対象がなければ `undefined` を返します。クリックとタップを同じ関数で扱えます。
+
+結果の `layerId` は表示レイヤーの ID です。`kind` が `icon` なら `id` は地点 ID、`line-label` なら経路ラベルに指定した ID です。経路ラベルの ID を省くと画像 ID を使います。ベクタータイルの地名や記号は `sourceLayer` と `featureId` から元の地物を調べられます。
+
+重なりを避けたいレイヤーに同じ `group` を指定すると、`priority` が大きい順に表示場所を確保します。既定値は 0 です。同順位なら上のレイヤーが優先されます。次の例では町を選んだときだけ、その町を都市より優先します。
+
+```ts
+map.setSymbolLayout('cities', { group: 'names', priority: 10 });
+map.setSymbolLayout('towns', { group: 'names', preferredId: townId });
+map.setSymbolLayout('towns', { group: 'names' }); // 選択を解除
+map.setSymbolLayout('towns', null); // 他のレイヤーとの重なりを許す
+```
+
 ## 地点にマーカーを置く
 
 チュートリアルで赤道上に四角形を描いた `main.ts` の末尾に次の例を追加すると、四角形の左側に黄色い矢印が現れます。この例はブラウザで矢印を描きます。手元に画像がある場合は `addIcon` の `image` にその URL を渡せます。[地球儀に四角形を描く](./tutorial.md#地球儀に四角形を描く)

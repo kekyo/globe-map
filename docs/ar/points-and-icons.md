@@ -184,3 +184,16 @@ icons.setLineLabels([{
 الطريق الذي تعيده `data.createLineLabelPath` يمكن عرضه في أي عرض آخر يستخدم نفس البيانات. تقوم `setLineLabels` باستبدال جميع تسميات ذلك الطبقة دفعة واحدة. يمكن حذفها باستخدام `icons.setLineLabels([])`.
 
 ![سهم أصفر يشير إلى اليمين وكلمة يابانية تعني «مسار» مكتوبة على امتداد الخط.](../../images/marker-and-label.png)
+
+## اختيار الأيقونات والتسميات
+
+تستقبل `map.pickSymbol({ x, y })` إحداثيات ببكسلات CSS من أعلى يسار اللوحة. تُرجع الرمز الأمامي في آخر إطار أو `undefined` إن لم يوجد رمز. تحدد `layerId` طبقة العرض. في `icon` تحدد `id` النقطة، وفي `line-label` تحدد التسمية أو الصورة عند غياب معرّف التسمية. استخدم `sourceLayer` و`featureId` للرجوع إلى معلم MVT الأصلي.
+
+تحجز الطبقات في `group` نفسها المساحة بترتيب `priority` التنازلي. القيمة الافتراضية 0. عند التعادل تتقدم الطبقة العليا. حدّد `preferredId` لتفضيل رمز واحد، واحذفه لاستعادة الترتيب المعتاد، أو مرّر `null` للسماح بالتداخل.
+
+```ts
+map.setSymbolLayout('cities', { group: 'names', priority: 10 });
+map.setSymbolLayout('towns', { group: 'names', preferredId: townId });
+map.setSymbolLayout('towns', { group: 'names' });
+map.setSymbolLayout('towns', null);
+```

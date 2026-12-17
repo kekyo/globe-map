@@ -184,3 +184,16 @@ icons.setLineLabels([{
 `data.createLineLabelPath` 返回的路径可以在使用相同数据的其他视图中显示。`setLineLabels` 会替换该图层的所有标注。可通过 `icons.setLineLabels([])` 清除。
 
 ![向右的黄色箭头，路径上排列着表示“航线”的日文文字。](../../images/marker-and-label.png)
+
+## 选取图标和标注
+
+`map.pickSymbol({ x, y })` 接收相对画布左上角的 CSS 像素坐标，返回最后一帧中位于最前方的符号，无匹配时返回 `undefined`。`layerId` 标识显示图层。对于 `icon`，`id` 为点 ID。对于 `line-label`，它是标注 ID，省略时使用图像 ID。用 `sourceLayer` 和 `featureId` 查询原始 MVT 要素。
+
+同一 `group` 中的图层按 `priority` 从高到低占用空间。默认值为 0，同等优先级时上层优先。使用 `preferredId` 可让所选符号优先，省略可恢复原有顺序。传入 `null` 允许重叠。
+
+```ts
+map.setSymbolLayout('cities', { group: 'names', priority: 10 });
+map.setSymbolLayout('towns', { group: 'names', preferredId: townId });
+map.setSymbolLayout('towns', { group: 'names' });
+map.setSymbolLayout('towns', null);
+```
