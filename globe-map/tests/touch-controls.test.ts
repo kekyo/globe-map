@@ -274,6 +274,44 @@ describe.each(['scalar', 'simd'] as const)('%s touch controls', (wasm) => {
     }
   );
 
+  it('keeps the rotation guard through a rounded 15 degree round trip', async () => {
+    const f = await mount(wasm, {}, false, initial);
+    try {
+      f.send('pointerdown', 1, 130, 310, 0);
+      f.send('pointerdown', 2, 270, 310, 0);
+      // Chrome on Pixel 6 reported these coordinates for a 140 px span at 15 degrees.
+      f.send('pointermove', 2, 267.61480712890625, 328.11737060546875, 10);
+      f.send('pointermove', 1, 132.38519287109375, 291.8826599121094, 10);
+      f.frame();
+      f.send('pointermove', 1, 130, 310, 20);
+      f.send('pointermove', 2, 270, 310, 20);
+      f.frame();
+      expect(f.view.getView().bearing).toBe(0);
+      // Once rotation does start, small corrections must remain possible.
+      for (const angle of [15.01, 15.0095]) {
+        const rad = (angle * Math.PI) / 180;
+        f.send(
+          'pointermove',
+          1,
+          200 - 70 * Math.cos(rad),
+          310 - 70 * Math.sin(rad),
+          30
+        );
+        f.send(
+          'pointermove',
+          2,
+          200 + 70 * Math.cos(rad),
+          310 + 70 * Math.sin(rad),
+          30
+        );
+        f.frame();
+        expect(f.view.getView().bearing).toBeCloseTo(15 - angle, 7);
+      }
+    } finally {
+      f.dispose();
+    }
+  });
+
   it('rebases coincident contacts without a jump', async () => {
     const f = await mount(wasm, {}, false, initial);
     try {

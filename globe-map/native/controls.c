@@ -142,7 +142,10 @@ static double pair_rotation(const ControlState *previous, ControlState *next) {
     // Net twist cancels small reversals. Consume the guard once without a jump.
     next->twist += delta;
     double threshold = next->threshold;
-    if (fabs(next->twist) <= threshold + 1e-10) return 0;
+    // Rounded DOM coordinates can turn a 15 degree twist into 15.00005.
+    // At the shortest tracked span, 0.001 degrees is under 0.001 CSS pixels.
+    // Keep this tolerance out of both the excess and subsequent corrections.
+    if (threshold > 0 && fabs(next->twist) <= threshold + .001) return 0;
     next->rotating = 1;
     return copysign(threshold, next->twist) - next->twist;
 }
