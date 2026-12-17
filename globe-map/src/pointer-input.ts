@@ -29,8 +29,14 @@ export interface PointerInput {
   /** Completes a two-contact measurement after write.
    * @param clientX Second client x. @param clientY Second client y. */
   readonly writeSecond: (clientX: number, clientY: number) => void;
-  /** Begins a two-contact gesture at the measured positions. */
-  readonly beginPair: () => void;
+  /** Begins a two-contact gesture at the measured positions.
+   * @param settings Enabled gestures and the rotation guard in degrees. */
+  readonly beginPair: (settings: {
+    zoom: boolean;
+    rotate: boolean;
+    pitch: boolean;
+    rotationThreshold: number;
+  }) => void;
   /** Starts a drag using the most recent input.
    * @param mode Pan 0, pitch 1, rotation 2. @param stamp Optional device timestamp. */
   readonly begin: (mode: 0 | 1 | 2, stamp?: number) => void;
@@ -123,9 +129,17 @@ export const createPointerInput = (
       input[12] = clientX;
       input[13] = clientY;
     },
-    beginPair: () => {
+    beginPair: ({ zoom, rotate, pitch, rotationThreshold }) => {
       active();
-      if (core.api.gm_controls_begin_pair(owner))
+      if (
+        core.api.gm_controls_begin_pair(
+          owner,
+          Number(zoom),
+          Number(rotate),
+          Number(pitch),
+          rotationThreshold
+        )
+      )
         throw new RangeError('Invalid touch positions.');
     },
     begin: (mode, stamp) => {

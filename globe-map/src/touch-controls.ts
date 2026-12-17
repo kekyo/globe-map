@@ -12,6 +12,28 @@ const tapWindow = 300;
 const distance = (a: ScreenPoint, b: ScreenPoint) =>
   Math.hypot(a.x - b.x, a.y - b.y);
 
+/** Resolve settings consistently for standalone and React controllers.
+ * @param touch Per-view options.
+ * @returns Gesture switches, guard and selection callback.
+ * @throws RangeError for an unknown mode or invalid rotation threshold. */
+export const resolveTouchOptions = (touch: PointerControlsOptions['touch']) => {
+  const mode = touch?.mode ?? 'direct';
+  const rotationThreshold = touch?.rotationThreshold ?? 15;
+  if (mode !== 'direct' && mode !== 'cooperative')
+    throw new RangeError('Expected direct or cooperative touch mode.');
+  if (!Number.isFinite(rotationThreshold) || rotationThreshold < 0)
+    throw new RangeError('Expected a finite nonnegative rotation threshold.');
+  return {
+    mode,
+    zoom: touch?.zoom ?? true,
+    rotate: touch?.rotate ?? true,
+    pitch: touch?.pitch ?? mode === 'direct',
+    rotationThreshold,
+    doubleTapZoom: touch?.doubleTapZoom ?? true,
+    onTap: touch?.onTap,
+  };
+};
+
 /** Tracks the contacts belonging to a single canvas.
  * @param canvas Surface receiving pointer capture.
  * @param input Camera input shared with mouse and pen controls.
@@ -22,8 +44,9 @@ export const createTouchControls = (
   canvas: HTMLCanvasElement,
   input: PointerInput,
   map: GlobeMap,
-  options: PointerControlsOptions['touch']
+  options: ReturnType<typeof resolveTouchOptions>
 ) => {
+  const direct = options.mode === 'direct';
   let origin: ScreenPoint | undefined;
   let pending: { point: ScreenPoint; stamp: number } | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -35,7 +58,7 @@ export const createTouchControls = (
   const tap = (point: ScreenPoint, stamp: number) => {
     const previous = pending;
     discardTaps();
-    if (options?.doubleTapZoom === false) {
+    if (!options.doubleTapZoom) {
       options.onTap?.(point);
       return;
     }
@@ -53,9 +76,9 @@ export const createTouchControls = (
     timer = setTimeout(() => {
       // A subsequent finger may already be down when the first tap expires.
       pending = timer = undefined;
-      if (input.alive()) options?.onTap?.(point);
+      if (input.alive()) options.onTap?.(point);
     }, tapWindow + 1);
-    if (previous) options?.onTap?.(previous.point);
+    if (previous) options.onTap?.(previous.point);
   };
   let first: PointerEvent | undefined;
   let second: PointerEvent | undefined;
@@ -94,7 +117,7 @@ export const createTouchControls = (
   const down = (event: PointerEvent) => {
     if (second || first?.pointerId === event.pointerId) return;
     if (!first) {
-      canvas.focus({ preventScroll: true });
+      if (direct) canvas.focus({ preventScroll: true });
       if (input.inertia) input.stop(input.now());
       if (!input.alive()) return;
     }
@@ -103,12 +126,12 @@ export const createTouchControls = (
         discardTaps();
         second = event;
         write(first, second);
-        input.beginPair();
+        input.beginPair(options);
       } else {
         first = event;
         write(first, undefined);
         origin = input.point();
-        input.begin(0, event.timeStamp);
+        if (direct) input.begin(0, event.timeStamp);
       }
       canvas.setPointerCapture(event.pointerId);
     } catch (error) {
@@ -127,6 +150,7 @@ export const createTouchControls = (
       if (frame === undefined) frame = requestAnimationFrame(applyPair);
       return;
     }
+    if (!direct && !origin) return;
     const samples =
       input.inertia || origin ? event.getCoalescedEvents?.() : undefined;
     const box = getCanvasBox(canvas),
@@ -138,6 +162,8 @@ export const createTouchControls = (
         if (distance(input.point(), origin) <= 4) continue;
         discardTaps();
       }
+      // A browser may deliver several moves before cancelling to scroll.
+      if (!direct) return;
       input.move(input.now(), sample.timeStamp);
     }
   };
@@ -160,8 +186,10 @@ export const createTouchControls = (
       first = remaining;
       second = undefined;
       drop(event);
-      write(remaining, undefined);
-      input.begin(0, event.timeStamp);
+      if (direct) {
+        write(remaining, undefined);
+        input.begin(0, event.timeStamp);
+      } else input.cancel();
     } else {
       first = undefined;
       drop(event);
@@ -172,7 +200,7 @@ export const createTouchControls = (
         if (distance(point, origin) <= 4) tap(point, event.timeStamp);
         else discardTaps();
       } else {
-        if (input.inertia) {
+        if (direct && input.inertia) {
           write(event, undefined);
           input.end(event.timeStamp, input.now());
         }

@@ -75,7 +75,12 @@ it.each(['scalar', 'simd'] as const)(
           try {
             input.write(340, 300, box, box);
             input.writeSecond(460, 300);
-            input.beginPair();
+            input.beginPair({
+              zoom: true,
+              rotate: true,
+              pitch: true,
+              rotationThreshold: 15,
+            });
             input.write(40, 300, box, box);
             input.writeSecond(160, 300);
             input.move(0);

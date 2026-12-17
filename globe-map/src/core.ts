@@ -1010,7 +1010,13 @@ type CoreExports = Readonly<{
   gm_controls_create: (values: number) => number;
   gm_controls_input: (owner: number) => number;
   gm_controls_point: (owner: number) => number;
-  gm_controls_begin_pair: (owner: number) => number;
+  gm_controls_begin_pair: (
+    owner: number,
+    zoom: number,
+    rotate: number,
+    pitch: number,
+    threshold: number
+  ) => number;
   gm_controls_begin: (owner: number, mode: number) => number;
   gm_controls_move: (owner: number, time: number) => number;
   gm_controls_wheel: (

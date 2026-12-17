@@ -31,8 +31,10 @@ const double *gm_controls_point(GmControls *owner);
 int gm_controls_begin(GmControls *owner, uint32_t mode);
 /** Starts a two-contact gesture and clears previous release samples.
  * @param owner Controller with both positions written.
+ * @param zoom Enable pinch zoom. @param rotate Enable twisting. @param pitch Enable vertical tilt.
+ * @param threshold Nonnegative twist angle in degrees consumed before rotation.
  * @return Zero on success, -1 on invalid input without changing state. */
-int gm_controls_begin_pair(GmControls *owner);
+int gm_controls_begin_pair(GmControls *owner, int zoom, int rotate, int pitch, double threshold);
 /** Consume the next input position using the fixed drag baseline.
  * @param owner Controller. @param time Nonnegative finite command time.
  * @return One when a gesture call succeeds (including zero-delta pan), zero

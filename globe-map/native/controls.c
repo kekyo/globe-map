@@ -14,7 +14,8 @@ typedef struct {
     uint32_t mode;
     PairMode pair;
     int active, angle_valid, rotating;
-    double twist;
+    double twist, threshold;
+    int zoom, rotate;
     double x, y, pitch_x, pitch_y, pitch;
     double center_x, center_y, radius, angle, arc;
 } ControlState;
@@ -107,13 +108,17 @@ static int pair_position(GmControls *owner, ControlState *s) {
     return isfinite(s->x) && isfinite(s->y) && isfinite(s->radius);
 }
 
-int gm_controls_begin_pair(GmControls *owner) {
-    if (!owner || !gm_values_has_camera(owner->values)) return -1;
+int gm_controls_begin_pair(GmControls *owner, int zoom, int rotate, int pitch, double threshold) {
+    if (!owner || !gm_values_has_camera(owner->values) || !isfinite(threshold) || threshold < 0) return -1;
     count(0);
     ControlState next = {0};
     next.mode = 3;
     next.active = 1;
-    if (!pair_position(owner, &next) || !pitch_origin(owner, &next)) return -1;
+    next.zoom = zoom;
+    next.rotate = rotate;
+    next.threshold = threshold;
+    next.pair = pitch ? PAIR_PENDING : PAIR_TRANSFORM;
+    if (!pair_position(owner, &next) || (pitch && !pitch_origin(owner, &next))) return -1;
     owner->state = next;
     owner->count = 0;
     return 0;
@@ -136,7 +141,7 @@ static double pair_rotation(const ControlState *previous, ControlState *next) {
     if (next->rotating) return -delta;
     // Net twist cancels small reversals. Consume the guard once without a jump.
     next->twist += delta;
-    double threshold = 15;
+    double threshold = next->threshold;
     if (fabs(next->twist) <= threshold + 1e-10) return 0;
     next->rotating = 1;
     return copysign(threshold, next->twist) - next->twist;
@@ -175,9 +180,9 @@ int gm_controls_move(GmControls *owner, double time) {
         if (next.pair == PAIR_PENDING) next.pair = classify_pair(&owner->state, &next);
         if (next.pair == PAIR_PENDING) return 0;
         if (next.pair == PAIR_TRANSFORM) {
-            double factor = span > 0 && next.radius > 0 ? span / next.radius : 1;
+            double factor = next.zoom && span > 0 && next.radius > 0 ? span / next.radius : 1;
             if (fabs(factor - 1) < 1e-12) factor = 1;
-            double bearing = pair_rotation(&owner->state, &next);
+            double bearing = next.rotate ? pair_rotation(&owner->state, &next) : 0;
             if (factor != 1 || bearing != 0 || next.x != from_x || next.y != from_y)
                 status = gesture(owner, GM_GESTURE_PAIR, factor, bearing, from_x, from_y, next.x, next.y, time);
         }

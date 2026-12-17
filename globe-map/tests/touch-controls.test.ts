@@ -520,4 +520,113 @@ describe.each(['scalar', 'simd'] as const)('%s touch controls', (wasm) => {
       f.dispose();
     }
   });
+
+  it.each([undefined, true, false])(
+    'reserves one finger for page scroll and respects cooperative pitch %s',
+    async (pitch) => {
+      const f = await mount(
+        wasm,
+        { touch: { mode: 'cooperative', pitch } },
+        {},
+        initial
+      );
+      try {
+        expect(f.canvas.style.touchAction).toBe('pan-y');
+        f.send('pointerdown', 1, 340, 360, 0);
+        f.send('pointermove', 1, 340, 320, 10);
+        f.send('pointermove', 1, 340, 300, 20);
+        expect(f.canvas.focus).not.toHaveBeenCalled();
+        expect(f.view.getView()).toEqual(initial);
+        f.send('pointerdown', 2, 460, 300, 30);
+        f.send('pointermove', 1, 340, 260, 40);
+        f.send('pointermove', 2, 460, 260, 40);
+        f.frame();
+        const moved = f.view.getView();
+        expect(moved.lat).not.toBe(initial.lat);
+        expect(moved.pitch).toBe(pitch ? 45 : 35);
+        f.send('pointerup', 1, 340, 260, 45);
+        f.send('pointermove', 2, 460, 240, 55);
+        f.send('pointermove', 2, 460, 220, 70);
+        f.send('pointerup', 2, 460, 220, 72);
+        expect(f.view.getView()).toEqual(moved);
+        expect(f.view.moving()).toBe(false);
+      } finally {
+        f.dispose();
+      }
+    }
+  );
+
+  it.each([
+    [false, true, 0, 5000, -45],
+    [true, false, 0, 5000 / Math.SQRT2, 0],
+    [true, true, 35, 5000 / Math.SQRT2, -10],
+    [true, true, 45, 5000 / Math.SQRT2, 0],
+  ] as const)(
+    'configures zoom %s, rotation %s and threshold %i independently',
+    async (zoom, rotate, rotationThreshold, z, bearing) => {
+      const f = await mount(
+        wasm,
+        { touch: { zoom, rotate, rotationThreshold } },
+        false,
+        initial
+      );
+      try {
+        const anchor = f.view.camera.unproject({ x: 400, y: 300 })!;
+        f.send('pointerdown', 1, 350, 300, 0);
+        f.send('pointerdown', 2, 450, 300, 0);
+        f.send('pointermove', 1, 390, 250, 30);
+        f.send('pointermove', 2, 490, 350, 30);
+        f.frame();
+        const v = f.view.getView();
+        expect(v.z).toBeCloseTo(z, 5);
+        expect(v.bearing).toBeCloseTo(bearing, 6);
+        expect(f.view.camera.project(anchor)!.x).toBeCloseTo(440, 2);
+      } finally {
+        f.dispose();
+      }
+    }
+  );
+
+  it.each(['pointercancel', 'lostpointercapture', 'blur', 'release'])(
+    'drops both captures and queued changes on %s',
+    async (action) => {
+      const f = await mount(
+        wasm,
+        { touch: { mode: 'cooperative' } },
+        {},
+        initial
+      );
+      try {
+        f.send('pointerdown', 1, 350, 300, 0);
+        f.send('pointerdown', 2, 450, 300, 0);
+        f.send('pointermove', 2, 550, 320, 10);
+        if (action === 'release') f.controls.release();
+        else f.send(action, 2, 550, 320, 11);
+        f.frame();
+        expect(f.captured.size).toBe(0);
+        expect(f.view.getView()).toEqual(initial);
+        f.controls.release();
+        expect(f.canvas.style.touchAction).toBe('');
+        expect(f.canvas.tabIndex).toBe(-1);
+        expect(f.canvas.style.cursor).toBe('');
+      } finally {
+        f.dispose();
+      }
+    }
+  );
+});
+
+it.each([
+  { mode: 'unknown' },
+  { rotationThreshold: -1 },
+  { rotationThreshold: Number.NaN },
+  { rotationThreshold: Infinity },
+])('rejects invalid touch settings before opening the map %j', (touch) => {
+  expect(() =>
+    attachPointerControls(
+      {} as GlobeMap,
+      {} as HTMLCanvasElement,
+      { touch } as PointerControlsOptions
+    )
+  ).toThrow(RangeError);
 });

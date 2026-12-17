@@ -4,7 +4,7 @@
 // https://github.com/kekyo/globe-map
 
 import type { GlobeMap, ScreenPoint } from './types.ts';
-import { createTouchControls } from './touch-controls.ts';
+import { createTouchControls, resolveTouchOptions } from './touch-controls.ts';
 import { getCanvasBox } from './canvas-box.ts';
 import { openPointerInput } from './pointer-bindings.ts';
 import { releaseMethods, completeDisposal } from './disposal.ts';
@@ -16,6 +16,16 @@ export type PointerModifier = 'Shift' | 'Control' | 'Alt' | 'Super';
 export interface PointerControlsOptions {
   /** Finger gestures on this canvas. */
   readonly touch?: {
+    /** Direct gestures by default. Cooperative reserves one-finger drags for page scrolling. */
+    readonly mode?: 'direct' | 'cooperative';
+    /** Pinch to change altitude. Defaults to true. */
+    readonly zoom?: boolean;
+    /** Twist to change bearing. Defaults to true. */
+    readonly rotate?: boolean;
+    /** Nonnegative degrees consumed before rotating. Defaults to 15. */
+    readonly rotationThreshold?: number;
+    /** Tilt with two parallel vertical drags. Defaults to true only in direct mode. */
+    readonly pitch?: boolean;
     /** Zoom about the second tap when taps are within 300 ms and 24 CSS pixels. Defaults to true. */
     readonly doubleTapZoom?: boolean;
     /** Receives confirmed single taps once, after the double-tap window when enabled.
@@ -48,12 +58,16 @@ export interface PointerControls extends Disposable {
 }
 
 /**
- * Connects drag, Shift-drag, Ctrl-drag and wheel gestures to an existing globe.
+ * Connects touch, drag, Shift-drag, Ctrl-drag and wheel gestures to an existing globe.
  * @param map - Globe receiving pan, bearing, pitch and altitude updates.
  * @param canvas - Surface on which to capture pointer and wheel input.
- * @param options Per-gesture modifier overrides.
+ * @param options Per-view modifier and touch settings.
  * @returns The controller. Release it before releasing the globe.
- * @remarks Drag uses a single primary pointer. The pitch modifier at drag start selects pitch
+ * @remarks Touch uses up to two captured contacts. Pinch, translate and twist
+ * together, or start with a parallel vertical gesture to tilt. Rotation tracks
+ * only spans of at least 48 CSS pixels and never coasts. An enabled double tap
+ * halves the altitude at the tapped position and suppresses single taps.
+ * Mouse and pen drag use a single primary pointer. The pitch modifier at drag start selects pitch
  * control, with upward movement increasing pitch at 0.25 degrees per CSS pixel.
  * Horizontal movement is ignored. The picked surface point follows the vertical
  * line through the starting pointer, using the same boundary handling as panBy.
@@ -90,9 +104,10 @@ export const attachPointerControls = (
     throw new RangeError(
       'Expected supported modifiers and distinct rotation and pitch keys.'
     );
+  const settings = resolveTouchOptions(options.touch);
   const events = new AbortController();
   const input = openPointerInput(map);
-  const touch = createTouchControls(canvas, input, map, options.touch);
+  const touch = createTouchControls(canvas, input, map, settings);
   const previousTouchAction = canvas.style.touchAction;
   const previousCursor = canvas.style.cursor;
   const previousTabIndex = canvas.tabIndex;
@@ -148,7 +163,8 @@ export const attachPointerControls = (
   };
   try {
     if (!(canvas.tabIndex >= 0)) canvas.tabIndex = 0;
-    canvas.style.touchAction = 'none';
+    canvas.style.touchAction =
+      settings.mode === 'cooperative' ? 'pan-y' : 'none';
     canvas.style.cursor = 'default';
     keyTarget.addEventListener(
       'keydown',
