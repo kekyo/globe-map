@@ -594,7 +594,7 @@ export const createScene = async (
           ' · ' +
           (icons.getFeatureStyle(selected!)?.rotation ?? 0).toFixed(1) +
           '°'
-        : 'Click an arrow';
+        : 'Click or tap an arrow';
       return {
         stats,
         canSave: report !== undefined,

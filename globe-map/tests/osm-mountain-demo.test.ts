@@ -264,7 +264,7 @@ it('opens four mountain views with local relief, then follows the camera with wo
     values: ['raster'],
   });
   await call('browser_click', { target: '#terrain-heights' });
-  expect(await snapshot()).toContain('Click the map to inspect a location.');
+  expect(await snapshot()).toContain('Click or tap to inspect a location.');
   expect(await snapshot()).not.toContain('Mapzen terrain · credits');
   await expect.poll(inspect).toBe(0);
   online = true;

@@ -87,6 +87,17 @@
         padding-left: 22px;
         text-align: left;
       }
+      .touch-help {
+        display: none;
+      }
+      @media (pointer: coarse) {
+        .mouse-help {
+          display: none;
+        }
+        .touch-help {
+          display: block;
+        }
+      }
       @media (max-width: 600px) {
         .tile-control {
           top: auto;
@@ -148,16 +159,22 @@
         </div>
         <button id="station-view" type="button">Reset location</button>
         <hr />
-        <div>
+        <div class="mouse-help">
           <div>Drag: Pan</div>
           <div>Wheel: Closer and away (Zoom)</div>
           <div>Ctrl + Wheel: Up and down (Altitude)</div>
           <div>Ctrl + Drag: Pitch</div>
           <div>Shift + Drag: Rotate around center</div>
         </div>
+        <div class="touch-help">
+          <div>Drag with one finger to pan.</div>
+          <div>Pinch or double-tap to zoom.</div>
+          <div>Slide two fingers up or down to tilt.</div>
+          <div>Twist past 15° to rotate.</div>
+        </div>
         <hr />
         <output id="selection" aria-live="polite"
-          >Click the map to inspect a location.</output
+          >Click or tap to inspect a location.</output
         >
       </div>
       <div class="credits">
