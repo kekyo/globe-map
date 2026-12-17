@@ -11,6 +11,7 @@ import type {
   VectorSource,
   VectorLayerOptions,
 } from './vector-types.ts';
+import { compileMvtFilter } from './mvt-filter.ts';
 import type { MvtSource, MvtLayer } from './mvt-types.ts';
 import { createMvtBasemap } from './mvt-basemap.ts';
 import type { MvtViewController } from './mvt-source.ts';
@@ -378,7 +379,7 @@ export const createLayerEngine = (
       () => {
         if (disposed) return;
         if ('sourceLayer' in state.layer)
-          releaseMvtDisplay(state.layer.source, state.layer.sourceLayer);
+          releaseMvtDisplay(state.layer.source, state.layer.id);
         else if (state.layer.type === 'mvt') {
           sources.delete(state.source.generation);
           composition.removeSource(state.source.generation);
@@ -1041,8 +1042,16 @@ export const createLayerEngine = (
       )
         throw new RangeError('Expected a named MVT display layer.');
       const tileset = tilesets.get(parent)!;
-      let channel = tileset.channels.get(name);
-      if (!channel) {
+      const id = options.id;
+      if (tileset.channels.has(id))
+        throw new RangeError('Duplicate MVT display ID.');
+      const filter =
+        options.filter === undefined
+          ? undefined
+          : compileMvtFilter(options.filter);
+      let channel: SourceRuntime;
+      let selection: ReturnType<MvtViewController['bind']>;
+      {
         const generation = sourceIds.anonymous();
         const runtime = mvtChannelRuntime(generation, parent);
         try {
@@ -1056,9 +1065,15 @@ export const createLayerEngine = (
           throw error;
         }
         sources.set(generation, runtime);
-        tileset.channels.set(name, runtime);
-        tileset.controller.bind(name, runtime.source as VectorSource, () =>
-          layers.some((layer) => layer.source === runtime && displayed(layer))
+        tileset.channels.set(id, runtime);
+        selection = tileset.controller.bind(
+          id,
+          name,
+          options.type,
+          filter,
+          runtime.source as VectorSource,
+          () =>
+            layers.some((layer) => layer.source === runtime && displayed(layer))
         );
         channel = runtime;
       }
@@ -1067,10 +1082,10 @@ export const createLayerEngine = (
           { ...options, source: channel.source as VectorSource },
           beforeId,
           channel,
-          { source: parent, sourceLayer: name }
+          { source: parent, sourceLayer: name, ...selection }
         );
       } catch (error) {
-        releaseMvtDisplay(parent, name);
+        releaseMvtDisplay(parent, id);
         throw error;
       }
     }

@@ -263,14 +263,21 @@ const enabled = (value: unknown) =>
 
 // Shortbread provides bridge/tunnel flags. Other tilesets can also specify a
 // numeric layer. Preserve the provider's feature order within each band.
-const roadsByLevel = (name: string, tile: MvtTileData) => {
-  const cached = roadBands.get(tile);
+const roadsByLevel = (
+  name: string,
+  tile: MvtTileData,
+  theme: Theme,
+  zoom: number
+) => {
+  const custom = theme.graded(name);
+  const cached = !custom && roadBands.get(tile);
   if (cached) return cached;
   const bands = new Map<string, RoadBand>();
   for (const shape of shapes(tile, 'line')) {
     const { bridge, tunnel, layer, brunnel } = shape.attributes;
-    const structure =
-      enabled(tunnel) || brunnel === 'tunnel'
+    const structure = custom
+      ? theme.structure(name, shape.attributes, zoom)
+      : enabled(tunnel) || brunnel === 'tunnel'
         ? -1
         : enabled(bridge) || brunnel === 'bridge' || name === 'bridges'
           ? 1
@@ -279,14 +286,14 @@ const roadsByLevel = (name: string, tile: MvtTileData) => {
       typeof layer === 'number' || (typeof layer === 'string' && layer.trim())
         ? Number(layer)
         : NaN;
-    const level = Number.isFinite(explicit) ? explicit : structure;
+    const level = !custom && Number.isFinite(explicit) ? explicit : structure;
     const key = level + '/' + structure;
     let band = bands.get(key);
     if (!band) bands.set(key, (band = { level, structure, members: [] }));
     band.members.push(shape);
   }
   const result = [...bands.values()];
-  roadBands.set(tile, result);
+  if (!custom) roadBands.set(tile, result);
   return result;
 };
 
@@ -313,8 +320,8 @@ const tilePaintPasses = (
   for (const [name, tile] of ordered) {
     if (!tile.part.data.coordinates.length) continue;
     const order = theme.order(name);
-    if (isMvtRoadLayer(name)) {
-      for (const band of roadsByLevel(name, tile)) {
+    if (isMvtRoadLayer(name) || theme.graded(name)) {
+      for (const band of roadsByLevel(name, tile, theme, zoom)) {
         if (zoom >= 14)
           strokes.push({ name, tile, order, ...band, pass: 'casing' });
         strokes.push({ name, tile, order, ...band, pass: 'line' });
@@ -1036,6 +1043,7 @@ export const drawMvtTile = async (
         const feature = tile.pointFeature
           ? tile.pointFeature(p[i])
           : (features ??= tile.part.data.features)[p[i]];
+        if (!theme.accepts(name, feature.properties, 'point', view.z)) continue;
         const source = { sourceLayer: name, id: feature.id };
         const attrs = feature.properties,
           style = theme.style(name, attrs, view.z);
@@ -1132,7 +1140,16 @@ export const drawMvtTile = async (
         minY - shape.bottom,
         shape.top - maxY
       );
-      if (gap > maximumMargin) continue;
+      if (
+        gap > maximumMargin ||
+        !theme.accepts(
+          name,
+          shape.attributes,
+          pass === 'fill' ? 'polygon' : 'line',
+          view.z
+        )
+      )
+        continue;
       const style = (styles[shape.feature] ??= theme.style(
         name,
         shape.attributes,
@@ -1202,7 +1219,9 @@ export const drawMvtTile = async (
           path,
           style.lineColor,
           (style.lineWidth - 2 * style.casingWidth) / scale,
-          style.linePattern === 'footway' ? 'footway' : 'solid'
+          (structure === -1 && view.z >= 14) || style.linePattern === 'footway'
+            ? 'footway'
+            : 'solid'
         );
         if (style.linePattern === 'rail')
           stroke(path, theme.railStripe, width, 'rail');

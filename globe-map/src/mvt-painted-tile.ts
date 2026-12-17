@@ -69,9 +69,13 @@ export const createMvtPaintCache = (
   const buildings = (
     data: MvtTileData,
     fallback: number,
-    heightMode: MvtFallbackHeightMode
+    heightMode: MvtFallbackHeightMode,
+    theme: ReturnType<typeof mvtTheme>,
+    zoom: number
   ) => {
-    const key = heightMode + fallback;
+    const rule = theme.source.layers[data.part.group]?.filter;
+    const key =
+      heightMode + fallback + (rule ? JSON.stringify([rule, zoom]) : '');
     let variants = indices.get(data);
     if (!variants) indices.set(data, (variants = new Map()));
     let entry = variants.get(key);
@@ -100,7 +104,9 @@ export const createMvtPaintCache = (
             releases.push(owner.dispose, registerBuildingPart(owner.data.part));
             return owner.data.part;
           },
-          heightMode
+          heightMode,
+          (properties) =>
+            theme.accepts(data.part.group, properties, 'polygon', zoom)
         );
         variants.set(key, (entry = { index, dispose, users: 0 }));
       } catch (error) {
@@ -212,7 +218,7 @@ export const createMvtPaintCache = (
       const blocks: ReturnType<Index> = [];
       for (const [name, data] of layers) {
         if (mode === 'flat' || !isMvtBuilding(name)) continue;
-        const held = buildings(data, fallback, heightMode);
+        const held = buildings(data, fallback, heightMode, theme, tile.z);
         releases.push(held.dispose);
         blocks.push(...held.index(tile));
       }

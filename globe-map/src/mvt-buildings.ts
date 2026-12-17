@@ -220,7 +220,9 @@ export const indexMvtBuildings = (
     part: VectorGeometryPart,
     reservation: MvtBuildingReservation
   ) => VectorGeometryPart = (part) => part,
-  mode: MvtFallbackHeightMode = 'fixed'
+  mode: MvtFallbackHeightMode = 'fixed',
+  accepts: (properties: Readonly<Record<string, unknown>>) => boolean = () =>
+    true
 ) => {
   const { data, group } = tile.part;
   const space = data.space!;
@@ -250,7 +252,10 @@ export const indexMvtBuildings = (
     if (path.kind === 'line') continue;
     if (path.kind === 'outer') {
       const height = footprints.level(index);
-      if (typeof height !== 'object') {
+      if (
+        typeof height !== 'object' ||
+        !accepts(original[path.feature].properties)
+      ) {
         block = undefined;
         continue;
       }

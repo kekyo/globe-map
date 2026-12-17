@@ -3,6 +3,7 @@
 // Under MIT
 // https://github.com/kekyo/globe-map
 
+import { compileMvtFilter, filterMvtTile } from './mvt-filter.ts';
 import { releaseMethods } from './disposal.ts';
 import type { Camera } from './camera.ts';
 import type { CoordinateCore } from './core.ts';
@@ -33,6 +34,8 @@ import TileWorker from './mvt-worker.ts?worker&inline';
 import { storeMvtTileGeometry } from './mvt-geometry.ts';
 
 interface Channel {
+  readonly name: string;
+  readonly zoom: (value: number) => void;
   readonly target: VectorSource;
   readonly visible: () => boolean;
   readonly follow: ReturnType<typeof followMvtTiles>;
@@ -66,9 +69,9 @@ const visitResident = (
     visit(name, tile, count);
   };
   for (const view of views) {
-    for (const [name, channel] of view.channels) {
+    for (const channel of view.channels.values()) {
       for (const [key, data] of channel.tiles)
-        accept(name, { key, decode: () => data }, data.featureCount);
+        accept(channel.name, { key, decode: () => data }, data.featureCount);
     }
     for (const display of view.basemaps) {
       if (!display.visible()) continue;
@@ -405,7 +408,14 @@ export const createMvtSourceState = (
           limitVisibility();
         };
       },
-      bind: (name: string, target: VectorSource, visible: () => boolean) => {
+      bind: (
+        id: string,
+        name: string,
+        type: 'line' | 'icons' | 'fill',
+        initial: ReturnType<typeof compileMvtFilter> | undefined,
+        target: VectorSource,
+        visible: () => boolean
+      ) => {
         const read = async (tile: MvtAddress, signal: AbortSignal) => {
           const reader = await readTile(tile, signal);
           try {
@@ -415,17 +425,32 @@ export const createMvtSourceState = (
             throw error;
           }
         };
+        let filter = initial,
+          zoom = 0;
+        let selected: MvtTileData[] = [];
+        let cache = new WeakMap<MvtTileData, MvtTileData>();
+        const publish = (tiles: ReadonlyMap<string, MvtTileData>) => {
+          const values: MvtTileData[] = [];
+          for (const tile of tiles.values()) {
+            if (!tile.featureCount) continue;
+            let value = tile;
+            if (filter) {
+              value = cache.get(tile) ?? filterMvtTile(tile, filter, zoom);
+              cache.set(tile, value);
+            }
+            if (value.featureCount) values.push(value);
+          }
+          target.replaceGeometryParts(
+            values.map((v) => v.part),
+            values.flatMap((v) => v.points)
+          );
+          selected = values;
+        };
         const follow = followMvtTiles(
           read,
           (tiles) => {
-            const values = [...tiles.values()].filter(
-              (tile) => tile.part.data.features.length
-            );
-            target.replaceGeometryParts(
-              values.map((v) => v.part),
-              values.flatMap((v) => v.points)
-            );
-            const channel = channels.get(name);
+            publish(tiles);
+            const channel = channels.get(id);
             if (channel?.target === target) {
               channel.tiles = tiles;
               // Newly resident parts may need their own constant-height display surface.
@@ -439,7 +464,55 @@ export const createMvtSourceState = (
           refresh,
           reportView
         );
-        channels.set(name, { target, visible, follow, tiles: new Map() });
+        const channel: Channel = {
+          name,
+          target,
+          visible,
+          follow,
+          tiles: new Map(),
+          zoom: (value) => {
+            if (zoom === value) return;
+            zoom = value;
+            if (filter) {
+              cache = new WeakMap();
+              publish(channel.tiles);
+            }
+          },
+        };
+        channels.set(id, channel);
+        const activeDisplay = () => {
+          checkView();
+          if (channels.get(id) !== channel)
+            throw new Error('MVT display has been disposed.');
+        };
+        return {
+          setFeatureFilter: (value: readonly unknown[] | null) => {
+            activeDisplay();
+            filter = value === null ? undefined : compileMvtFilter(value);
+            cache = new WeakMap();
+            publish(channel.tiles);
+            invalidate(true);
+          },
+          getDisplayedFeatureIds: () => {
+            activeDisplay();
+            if (!visible()) return [];
+            return selected.flatMap((tile) => {
+              const { features, paths } = tile.part.data;
+              const indices = new Set(
+                paths
+                  .filter(
+                    (p) => p.kind === (type === 'fill' ? 'outer' : 'line')
+                  )
+                  .map((p) => p.feature)
+              );
+              return features
+                .filter((f, i) =>
+                  type === 'icons' ? f.pointIds?.length : indices.has(i)
+                )
+                .map((f) => f.id);
+            });
+          },
+        };
       },
       unbind: (name: string) => {
         const channel = channels.get(name);
@@ -483,12 +556,17 @@ export const createMvtSourceState = (
               tilingScheme: 'web-mercator',
               tileSize: 512,
               minZoom: metadata.minZoom,
-              maxZoom: metadata.maxZoom,
+              maxZoom: Math.max(22, metadata.maxZoom),
             },
             dpr,
             quality
           ).tiles;
-          for (const [name, channel] of channels) {
+          const displayZoom = tiles.reduce(
+            (max, tile) => Math.max(max, tile.z),
+            0
+          );
+          for (const channel of channels.values()) {
+            const name = channel.name;
             if (closed || disposed || !channel.visible()) continue;
             const range = metadata.layers?.get(name);
             if (metadata.layers && !range) {
@@ -496,15 +574,23 @@ export const createMvtSourceState = (
                 channel.error = new Error('Unavailable MVT layer: ' + name);
                 failures.push(channel.error);
               }
-            } else
+            } else {
+              channel.zoom(displayZoom);
+              const maxZoom = range?.maxZoom ?? metadata.maxZoom;
               channel.follow.update(
-                range
-                  ? tiles.filter(
-                      (tile) =>
-                        tile.z >= range.minZoom && tile.z <= range.maxZoom
-                    )
-                  : tiles
+                tiles
+                  .filter((t) => !range || t.z >= range.minZoom)
+                  .map((t) => {
+                    if (t.z <= maxZoom) return t;
+                    const scale = 2 ** (t.z - maxZoom);
+                    return {
+                      z: maxZoom,
+                      x: Math.floor(t.x / scale),
+                      y: Math.floor(t.y / scale),
+                    };
+                  })
               );
+            }
           }
         } finally {
           selecting--;

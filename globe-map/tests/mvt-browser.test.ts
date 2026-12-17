@@ -198,6 +198,9 @@ it('draws a complete MVT basemap and restyles or filters the same source in plac
     .map((c) => c.slice(0, 3));
   map.setView(oldView);
   await idle();
+  base.setTheme({...theme,layers:{'survey areas':{...theme.layers['survey areas'],filter:['!=',['geometry-type'],'polygon']}}});
+  await idle();
+  const withoutPolygons=pixel(-25,5);
   base.setFilter({ exclude: ['survey areas'] });
   await idle();
   const filtered = pixel(-25, 5),
@@ -223,6 +226,7 @@ it('draws a complete MVT basemap and restyles or filters the same source in plac
   source.release();
   return {
     first,
+    withoutPolygons,
     close,
     magenta,
     original,
@@ -238,6 +242,7 @@ it('draws a complete MVT basemap and restyles or filters the same source in plac
   expect(data).toMatchObject({
     original: [9, 10, 11],
     filtered: [17, 34, 51],
+    withoutPolygons: [17, 34, 51],
     remaining: 1,
     over: [204, 0, 204],
     layers: [

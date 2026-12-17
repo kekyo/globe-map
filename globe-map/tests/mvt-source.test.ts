@@ -196,6 +196,15 @@ it('shares one tile across independent named layers, publishes original features
         ?.properties.ele
     ).toBe(375);
     expect(() => source.release()).toThrow();
+    expect(lines.getDisplayedFeatureIds()).toEqual([ids[1]]);
+    lines.setFeatureFilter(['==', ['geometry-type'], 'polygon']);
+    expect(lines.getDisplayedFeatureIds()).toEqual([]);
+    expect(area.getDisplayedFeatureIds()).toEqual([ids[2]]);
+    expect(() => lines.setFeatureFilter(['!', 2])).toThrow();
+    expect(lines.getDisplayedFeatureIds()).toEqual([]);
+    lines.setFeatureFilter(null);
+    expect(lines.getDisplayedFeatureIds()).toEqual([ids[1]]);
+    expect(load).toHaveBeenCalledTimes(1);
     area.release();
     expect(source.getFeatureIds('survey areas', 0, 100)).toHaveLength(3);
     lines.release();

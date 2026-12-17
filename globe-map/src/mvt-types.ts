@@ -132,12 +132,25 @@ export interface MvtLayerFilter {
 
 /** Drawing overrides for a physical layer, in tile pixels at the display's nominal zoom. */
 export interface MvtLayerStyle {
+  /** Replace default road grading. Matching lines draw above street level. */
+  readonly bridgeFilter?: readonly unknown[];
+  /** Matching lines draw below street level, dashed from z14. Takes precedence over bridgeFilter. */
+  readonly tunnelFilter?: readonly unknown[];
+  /** Select matching features after the physical layer filter. */
+  readonly filter?: readonly unknown[];
   /** Polygon interior as a six-digit RGB hex color. */
   readonly fillColor?: string;
   /** Stroke color for linear features. */
   readonly lineColor?: string;
   /** Total line width in tile pixels, including the edge of a cased road. */
-  readonly lineWidth?: number;
+  readonly lineWidth?:
+    | number
+    | readonly [
+        'interpolate',
+        readonly ['linear'],
+        readonly ['zoom'],
+        ...number[],
+      ];
   /** Point marker color. */
   readonly pointColor?: string;
   /** Radius of a point marker in pixels. */
@@ -225,13 +238,29 @@ interface MvtLayerBinding {
   /** Exact layer name supplied by the producer. */
   readonly sourceLayer: string;
 }
+interface MvtSelectionOptions {
+  /** JSON expression evaluated independently for this display. */
+  readonly filter?: readonly unknown[];
+}
+interface MvtSelection {
+  /** Re-evaluates resident geometry. @param filter Expression, or null to include all features. */
+  readonly setFeatureFilter: (filter: readonly unknown[] | null) => void;
+  /** @returns Resident feature identities matching the current expression and geometry kind. */
+  readonly getDisplayedFeatureIds: () => readonly VectorId[];
+}
 /** Settings for drawing lines or polygons from a named MVT layer. */
 export type MvtVectorLayerOptions = Omit<VectorLayerOptions, 'source'> &
-  MvtLayerBinding;
+  MvtLayerBinding &
+  MvtSelectionOptions;
 /** Settings for drawing point members using a registered icon image. */
 export type MvtIconLayerOptions = Omit<IconLayerOptions, 'source'> &
-  MvtLayerBinding;
+  MvtLayerBinding &
+  MvtSelectionOptions;
 /** Line or fill display of a named MVT layer. */
-export type MvtVectorLayer = Omit<VectorLayer, 'source'> & MvtLayerBinding;
+export type MvtVectorLayer = Omit<VectorLayer, 'source'> &
+  MvtLayerBinding &
+  MvtSelection;
 /** Icon display of a named MVT layer. */
-export type MvtIconLayer = Omit<IconLayer, 'source'> & MvtLayerBinding;
+export type MvtIconLayer = Omit<IconLayer, 'source'> &
+  MvtLayerBinding &
+  MvtSelection;

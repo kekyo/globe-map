@@ -1,41 +1,82 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <meta charset="utf-8">
+    <meta charset="utf-8" />
     <title>Vector tile inspector</title>
     <style>
-      body { margin: 1rem; font: 16px system-ui; color: #123; }
-      canvas { display: block; width: min(100%, 800px); aspect-ratio: 4/3; margin-top: 1rem; }
+      body {
+        margin: 1rem;
+        font: 16px system-ui;
+        color: #123;
+      }
+      canvas {
+        display: block;
+        width: min(100%, 800px);
+        aspect-ratio: 4/3;
+        margin-top: 1rem;
+      }
     </style>
   </head>
   <body>
-    <label>Source layer <select></select></label>
+    <label
+      >Source layer
+      <select></select
+    ></label>
     <button disabled>Show layer</button>
+    <label><input type="checkbox" checked /> Show polygons</label>
     <canvas></canvas>
     <script type="module">
       import { createGlobeData, readMvtMetadata } from '../src/index.ts';
       import { attachPointerControls } from '../src/controls.ts';
       const button = document.querySelector('button');
       const select = document.querySelector('select');
-      const metadata = await readMvtMetadata('./fixtures/mvt/survey.json', new AbortController().signal);
+      const metadata = await readMvtMetadata(
+        './fixtures/mvt/survey.json',
+        new AbortController().signal
+      );
       for (const [name, range] of metadata.layers)
-        select.add(new Option(`${name} (z${range.minZoom}–${range.maxZoom})`, name));
+        select.add(
+          new Option(`${name} (z${range.minZoom}–${range.maxZoom})`, name)
+        );
       const data = await createGlobeData();
-      const source = data.addSource({id:'survey',type:'mvt-xyz', metadata});
+      const source = data.addSource({
+        id: 'survey',
+        type: 'mvt-xyz',
+        metadata,
+      });
       const canvas = document.querySelector('canvas');
       const map = await data.createGlobeMap(canvas, {
-        view: { lng:0,lat:0,z:12000000,bearing:0 },
+        view: { lng: 0, lat: 0, z: 12000000, bearing: 0 },
       });
-      const controls = attachPointerControls(map,canvas);
+      const controls = attachPointerControls(map, canvas);
       let base;
       button.onclick = () => {
-        const filter = {include: [select.value]};
+        const filter = { include: [select.value] };
         if (base) base.setFilter(filter);
-        else base = map.addLayer({id:'selection',type:'mvt',source,filter});
+        else
+          base = map.addLayer({ id: 'selection', type: 'mvt', source, filter });
       };
+      const polygons = document.querySelector('input');
+      polygons.onchange = () =>
+        base?.setTheme(
+          polygons.checked
+            ? 'light'
+            : {
+                layers: {
+                  [select.value]: {
+                    filter: ['!=', ['geometry-type'], 'polygon'],
+                  },
+                },
+              }
+        );
+      button.addEventListener('click', () => polygons.onchange());
       button.disabled = false;
-      addEventListener('pagehide', e => {
-        if (!e.persisted) { controls.release(); map.release(); data.release(); }
+      addEventListener('pagehide', (e) => {
+        if (!e.persisted) {
+          controls.release();
+          map.release();
+          data.release();
+        }
       });
     </script>
   </body>
