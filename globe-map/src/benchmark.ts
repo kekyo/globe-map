@@ -121,7 +121,10 @@ const observeView = (
      * @param timeoutMs Positive time limit in milliseconds for collecting results after stop (default 5000).
      * @returns A handle whose stop method asynchronously returns draw counts, storage and GPU samples.
      * @remarks Finish the preceding interval first. Do not run another elapsed-time query on this context. */
-    startGpuMeasurement: globe.gpu!.start,
+    startGpuMeasurement: (timeoutMs?: number) => {
+      if (!globe.gpu) throw new Error('GPU observation requires a WebGL view.');
+      return globe.gpu.start(timeoutMs);
+    },
     /** @param resetPeak Restarts the peak at current ownership. @returns Resident vector bytes and cumulative geometry work. */
     vectorStatistics: (resetPeak = false) => {
       const [bytes, peakBytes, builds, queries, primitives] =
@@ -215,7 +218,7 @@ const observeView = (
     resetAllocationPeaks: globe.core.resetAllocationPeaks,
     /** @returns Wasm capacity, live history/projection ownership, all native attributes and tracked resource counts. */
     resources: () => ({
-      gpu: globe.gpu!.resources(),
+      gpu: globe.gpu?.resources() ?? { textureBytes: 0, programs: 0 },
       wasmCapacityBytes: globe.core.memory.buffer.byteLength,
       // Exclusive owner bytes and shared attribute-reference bytes are distinct
       // quantities. Neither is interchangeable with allocated Wasm capacity.
