@@ -463,8 +463,13 @@ double *gm_camera_pan(GmCamera *camera, double dx, double dy, double x, double y
 
 double *gm_camera_orient(GmCamera *camera, double bearing, double pitch,
                          double x, double y, double to_x, double to_y) {
+    return gm_camera_transform(camera, camera->view[2], bearing, pitch, x, y, to_x, to_y);
+}
+
+double *gm_camera_transform(GmCamera *camera, double altitude, double bearing, double pitch,
+                            double x, double y, double to_x, double to_y) {
     GmCamera next = *camera;
-    gm_camera_update(&next, camera->view[0], camera->view[1], camera->view[2], bearing, pitch,
+    gm_camera_update(&next, camera->view[0], camera->view[1], altitude, bearing, pitch,
         camera->viewport[0], camera->viewport[1], camera->fov);
     for (int i = 0; i < 5; ++i) camera->result[i] = next.view[i];
     if (camera->terrain) {

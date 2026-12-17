@@ -11,6 +11,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { resolve } from 'node:path';
 import { chromium, type Browser, type BrowserContext } from 'playwright';
+import type { GlobeView, ScreenPoint } from '../src/types.ts';
 import { decodeVideoFrames } from './interpolation-ui-video.ts';
 
 let vite: Awaited<ReturnType<typeof createServer>>;
@@ -29,7 +30,10 @@ beforeAll(async () => {
     executablePath: process.env.CHROMIUM_PATH,
     args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
   });
-  context = await browser.newContext({ viewport: { width: 800, height: 600 } });
+  context = await browser.newContext({
+    viewport: { width: 800, height: 600 },
+    hasTouch: true,
+  });
   server = await createConnection(
     { capabilities: ['core', 'devtools'], outputDir: resolve('artifacts') },
     async () => context
@@ -49,11 +53,12 @@ afterAll(async () => {
   await vite?.close();
 });
 
+const call = async (name: string, args: Record<string, unknown>) => {
+  const output = await client.callTool({ name, arguments: args });
+  expect(output.isError, JSON.stringify(output.content)).not.toBe(true);
+};
+
 it('keeps the ground marker at the viewport centre during a tilted Shift-drag on video', async () => {
-  const call = async (name: string, args: Record<string, unknown>) => {
-    const output = await client.callTool({ name, arguments: args });
-    expect(output.isError, JSON.stringify(output.content)).not.toBe(true);
-  };
   await call('browser_navigate', {
     url: vite.resolvedUrls!.local[0] + 'tests/browser.html',
   });
@@ -319,7 +324,7 @@ it('pinches around the same ground position with real touch pointers', async () 
         ],
       });
       await page.evaluate(() => new Promise(requestAnimationFrame));
-      const result = await page.evaluate(`({
+      const result = await page.evaluate<{ point: ScreenPoint; z: number }>(`({
         point:window.harness.map.project(window.anchor), z:window.harness.map.getView().z
       })`);
       expect(result.z).toBeCloseTo((5000 * 100) / span, 4);
@@ -333,4 +338,132 @@ it('pinches around the same ground position with real touch pointers', async () 
   } finally {
     await touch.close();
   }
+});
+
+it('keeps a moving midpoint on the ground and stops the twist on release throughout the video', async () => {
+  await call('browser_navigate', {
+    url: vite.resolvedUrls!.local[0] + 'tests/browser.html',
+  });
+  const page = context.pages()[0];
+  await page.evaluate(`(async()=>{
+    const h=window.harness;
+    const map=await h.mount({view:{lng:137,lat:35,z:5000,bearing:0,pitch:0},cameraMotion:{},antialias:false});
+    h.connect();
+    const source=map.data.addSource({type:'points',id:'markers'}), image=await h.whiteIcon();
+    const dots=map.addLayer({type:'icons',id:'marks',source,style:{image,width:18,height:18,color:[1,0,1,1]}});
+    source.add([{id:0,...map.unproject({x:400,y:300}),z:0},{id:1,...map.unproject({x:450,y:300}),z:0}]);
+    dots.setFeatureStyles([{id:1,color:[0,1,1,1]}]);
+    await new Promise(done=>{const off=map.on('idle',()=>{off();done()});map.resize();});
+    window.changes=[];
+    map.on('viewchange',()=>window.changes.push(map.getView()));
+  })()`);
+  const session = await context.newCDPSession(page);
+  const file = resolve('artifacts/touch-midpoint.webm');
+  const frame = async () =>
+    await page.evaluate(() => new Promise(requestAnimationFrame));
+  await call('browser_start_video', {
+    filename: file,
+    size: { width: 800, height: 600 },
+    fps: 25,
+  });
+  try {
+    await session.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [{ id: 1, x: 340, y: 300 }],
+    });
+    await session.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [
+        { id: 1, x: 340, y: 300 },
+        { id: 2, x: 460, y: 300 },
+      ],
+    });
+    await frame();
+    for (let i = 1; i <= 12; i++) {
+      const x = 400 + Math.min(i, 6) * 10;
+      const radius = 60 + i * 5;
+      const angle = ((i <= 6 ? i * 2 : 15 + (i - 6) * 5) * Math.PI) / 180;
+      const dx = radius * Math.cos(angle),
+        dy = radius * Math.sin(angle);
+      await session.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [
+          { id: 1, x: x - dx, y: 300 - dy },
+          { id: 2, x: x + dx, y: 300 + dy },
+        ],
+      });
+      await frame();
+      await frame();
+      const changes = await page.evaluate<GlobeView[]>('window.changes');
+      expect(changes).toHaveLength(i);
+      expect(changes.at(-1)!.z).toBeCloseTo((5000 * 60) / radius, 1);
+      expect(changes.at(-1)!.bearing).toBeCloseTo(i <= 6 ? 0 : (6 - i) * 5, 3);
+    }
+    await session.send('Input.dispatchTouchEvent', {
+      type: 'touchEnd',
+      touchPoints: [],
+    });
+    // A static canvas stops producing screencast frames. Label the release
+    // frames outside the measured region to keep recording the stationary dots.
+    await page.evaluate(async () => {
+      const label = document.createElement('output');
+      label.style.cssText = 'position:fixed;top:8px;left:8px;color:white';
+      document.body.append(label);
+      for (let i = 1; i <= 12; i++) {
+        label.textContent = 'Released · frame ' + i;
+        await new Promise(requestAnimationFrame);
+      }
+    });
+    expect(await page.evaluate('window.changes.length')).toBe(12);
+  } finally {
+    await call('browser_stop_video', {});
+  }
+
+  let frames = 0,
+    lastX = 400,
+    lastAngle = 0,
+    intermediate = false;
+  await decodeVideoFrames(
+    file,
+    'crop=280:180:330:210',
+    280 * 180 * 3,
+    (frame) => {
+      const dots = [
+        { x: 0, y: 0, count: 0 },
+        { x: 0, y: 0, count: 0 },
+      ];
+      for (let i = 0; i < 280 * 180; i++) {
+        const r = frame[3 * i],
+          g = frame[3 * i + 1],
+          b = frame[3 * i + 2];
+        if (b < 160 || !((r > 160 && g < 85) || (r < 85 && g > 160))) continue;
+        const dot = dots[r > 160 ? 0 : 1];
+        dot.x += 330.5 + (i % 280);
+        dot.y += 210.5 + Math.floor(i / 280);
+        dot.count++;
+      }
+      for (const dot of dots) {
+        expect(dot.count).toBeGreaterThan(80);
+        dot.x /= dot.count;
+        dot.y /= dot.count;
+      }
+      const [anchor, reference] = dots;
+      const angle =
+        (Math.atan2(reference.y - anchor.y, reference.x - anchor.x) * 180) /
+        Math.PI;
+      expect(Math.abs(anchor.y - 300)).toBeLessThan(1);
+      expect(anchor.x).toBeGreaterThan(lastX - 1);
+      expect(anchor.x).toBeLessThan(461);
+      if (anchor.x < 459) expect(Math.abs(angle)).toBeLessThan(1);
+      expect(angle).toBeGreaterThan(lastAngle - 1);
+      expect(angle).toBeLessThan(31);
+      if (angle > 2 && angle < 28) intermediate = true;
+      lastAngle = angle;
+      lastX = anchor.x;
+      frames++;
+    }
+  );
+  expect(frames).toBeGreaterThan(5);
+  expect(intermediate).toBe(true);
+  expect(Math.abs(lastAngle - 30)).toBeLessThan(1);
 });

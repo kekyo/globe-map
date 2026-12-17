@@ -43,17 +43,19 @@ void gm_values_camera(GmValues *values, GmCamera *camera);
 void gm_values_camera_motion(GmValues *values, double duration);
 /** Request animation on an API command. Pointer movement uses a direct command. */
 #define GM_GESTURE_ANIMATE 8u
+/** Immediate combined pinch, twist and translation. */
+#define GM_GESTURE_PAIR 7u
 /** @param values Owner. @param index Item index. @return Zero ordinary, one shortest, two continuous. */
 uint32_t gm_values_path(GmValues *values, uint32_t index);
 /** Apply a direct gesture using the camera evaluated at command time.
  * @param values Camera values.
  * @param operation Pan 0, anchored altitude 1, bearing delta 2, anchored altitude factor 3,
- * position-preserving altitude factor 4, pitch delta 5, or anchored orientation 6. Add GM_GESTURE_ANIMATE for an API command.
+ * position-preserving altitude factor 4, pitch delta 5, anchored orientation 6 or touch pair 7. Add GM_GESTURE_ANIMATE for an API command.
  * @param a Delta x, altitude, bearing/pitch delta or positive altitude factor.
- * @param b Delta y for pan, or pitch delta for orientation.
+ * @param b Delta y for pan, pitch delta for orientation, bearing delta for a touch pair.
  * @param x Screen origin/anchor x. @param y Screen origin/anchor y.
- * @param to_x Orientation destination x; zero for other operations.
- * @param to_y Orientation destination y; zero for other operations. @param time Command time.
+ * @param to_x Orientation or pair destination x; zero for other operations.
+ * @param to_y Orientation or pair destination y; zero for other operations. @param time Command time.
  * @return Zero success, minus one invalid command. Only overwritten items lose settings. */
 int gm_values_gesture(GmValues *values, uint32_t operation, double a, double b, double x, double y,
                       double to_x, double to_y, double time);

@@ -172,4 +172,109 @@ describe.each(['scalar', 'simd'] as const)('%s touch controls', (wasm) => {
       }
     }
   );
+
+  it.each([1, -1])(
+    'waits for deliberate twist, then follows reversals across the angle seam (%s)',
+    async (sign) => {
+      const f = await mount(wasm, {}, {}, initial);
+      try {
+        const turn = (type: string, angle: number, span: number) => {
+          const rad = ((175 + sign * angle) * Math.PI) / 180;
+          const x = (span * Math.cos(rad)) / 2,
+            y = (span * Math.sin(rad)) / 2;
+          f.send(type, 1, 400 - x, 300 - y, 0);
+          f.send(type, 2, 400 + x, 300 + y, 0);
+          f.frame();
+        };
+        turn('pointerdown', 0, 120);
+        for (const [angle, rotation] of [
+          [5, 0],
+          [-5, 0],
+          [10, 0],
+          [15, 0],
+          [20, 5],
+          [30, 15],
+          [28, 13],
+        ]) {
+          turn('pointermove', angle, 120);
+          expect(f.view.getView().bearing).toBeCloseTo(-sign * rotation, 7);
+        }
+        turn('pointermove', 80, 35);
+        expect(f.view.getView().z).toBeCloseTo((5000 * 120) / 35, 5);
+        turn('pointermove', 130, 100);
+        expect(f.view.getView().bearing).toBeCloseTo(-sign * 13, 7);
+        turn('pointermove', 131, 100);
+        expect(f.view.getView().bearing).toBeCloseTo(-sign * 14, 7);
+        f.send('pointerup', 1, 400, 300, 45);
+        f.send('pointerup', 2, 400, 300, 46);
+        expect(f.view.moving()).toBe(false);
+      } finally {
+        f.dispose();
+      }
+    }
+  );
+
+  it.each([1, 2])(
+    'groups parallel events in either order without unlocking rotation (finger %s first)',
+    async (id) => {
+      const f = await mount(wasm, {}, false, initial);
+      try {
+        f.send('pointerdown', 1, 340, 300, 0);
+        f.send('pointerdown', 2, 460, 300, 0);
+        for (const contact of [id, 3 - id])
+          f.send('pointermove', contact, contact === 1 ? 340 : 460, 260, 10);
+        expect(f.view.getView()).toEqual(initial);
+        f.frame();
+        f.send('pointermove', 2, 460, 265, 20);
+        f.frame();
+        expect(f.view.getView().bearing).toBe(0);
+      } finally {
+        f.dispose();
+      }
+    }
+  );
+
+  it.each([false, {}] as const)(
+    'moves a single anchor with scale and rotation, even if one finger is stationary (motion %j)',
+    async (motion) => {
+      const f = await mount(wasm, {}, motion, initial);
+      try {
+        const anchor = f.view.camera.unproject({ x: 450, y: 360 })!;
+        f.send('pointerdown', 1, 400, 360, 0);
+        f.send('pointerdown', 2, 500, 360, 0);
+        f.send('pointermove', 2, 560, 480, 20);
+        f.frame();
+        const v = f.view.getView(),
+          point = f.view.camera.project(anchor)!;
+        expect(v.z).toBeCloseTo(2500, 5);
+        expect(v.bearing).toBeCloseTo(
+          15 - (Math.atan2(120, 160) * 180) / Math.PI,
+          6
+        );
+        expect(point.x).toBeCloseTo(480, 2);
+        expect(point.y).toBeCloseTo(420, 2);
+        expect(f.view.moving()).toBe(false);
+        f.view.zoomBy(0.5, { x: 480, y: 420 }, performance.now());
+        expect(f.view.moving()).toBe(motion !== false);
+      } finally {
+        f.dispose();
+      }
+    }
+  );
+
+  it('rebases coincident contacts without a jump', async () => {
+    const f = await mount(wasm, {}, false, initial);
+    try {
+      f.send('pointerdown', 1, 340, 300, 0);
+      f.send('pointerdown', 2, 460, 300, 0);
+      for (const x of [400, 460]) {
+        f.send('pointermove', 1, x, 300, 10);
+        f.send('pointermove', 2, 800 - x, 300, 10);
+        f.frame();
+        expect(f.view.getView()).toEqual(initial);
+      }
+    } finally {
+      f.dispose();
+    }
+  });
 });

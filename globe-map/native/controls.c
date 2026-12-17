@@ -10,7 +10,8 @@
 
 typedef struct {
     uint32_t mode;
-    int active, angle_valid;
+    int active, angle_valid, rotating;
+    double twist;
     double x, y, pitch_x, pitch_y, pitch;
     double center_x, center_y, radius, angle, arc;
 } ControlState;
@@ -88,6 +89,8 @@ static int pair_position(GmControls *owner, ControlState *s) {
     s->x = x + dx / 2;
     s->y = y + dy / 2;
     s->radius = hypot(dx, dy);
+    s->angle_valid = s->radius >= 48;
+    s->angle = atan2(dy, dx);
     return isfinite(s->x) && isfinite(s->y) && isfinite(s->radius);
 }
 
@@ -109,6 +112,23 @@ static int gesture(GmControls *owner, uint32_t operation, double a, double b,
     return gm_values_gesture(owner->values, operation, a, b, x, y, to_x, to_y, time) ? -1 : 1;
 }
 
+static double pair_rotation(const ControlState *previous, ControlState *next) {
+    if (!previous->angle_valid || !next->angle_valid) {
+        next->twist = 0;
+        return 0;
+    }
+    double change = next->angle - previous->angle;
+    double delta = atan2(sin(change), cos(change)) / GM_RAD;
+    if (fabs(delta) < 1e-10) return 0;
+    if (next->rotating) return -delta;
+    // Net twist cancels small reversals. Consume the guard once without a jump.
+    next->twist += delta;
+    double threshold = 15;
+    if (fabs(next->twist) <= threshold + 1e-10) return 0;
+    next->rotating = 1;
+    return copysign(threshold, next->twist) - next->twist;
+}
+
 int gm_controls_move(GmControls *owner, double time) {
     if (!owner) return -1;
     count(1);
@@ -120,8 +140,11 @@ int gm_controls_move(GmControls *owner, double time) {
     if (next.mode == 3) {
         double span = next.radius;
         if (!pair_position(owner, &next)) return -1;
-        if (span > 0 && next.radius > 0 && span != next.radius)
-            status = gesture(owner, 3, span / next.radius, 0, from_x, from_y, 0, 0, time);
+        double factor = span > 0 && next.radius > 0 ? span / next.radius : 1;
+        if (fabs(factor - 1) < 1e-12) factor = 1;
+        double bearing = pair_rotation(&owner->state, &next);
+        if (factor != 1 || bearing != 0 || next.x != from_x || next.y != from_y)
+            status = gesture(owner, GM_GESTURE_PAIR, factor, bearing, from_x, from_y, next.x, next.y, time);
     } else if (!position(owner, &next.x, &next.y)) return -1;
     else if (next.mode == 0) {
         // Even a zero-delta pan invokes the map command/publication boundary.
