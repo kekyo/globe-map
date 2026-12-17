@@ -1049,6 +1049,14 @@ export const createLayerEngine = (
         options.filter === undefined
           ? undefined
           : compileMvtFilter(options.filter);
+      const by = 'joinBy' in options ? options.joinBy : undefined;
+      if (
+        by !== undefined &&
+        (options.type !== 'line' ||
+          !Array.isArray(by) ||
+          by.some((v) => typeof v !== 'string' || !v))
+      )
+        throw new TypeError('Expected line join attribute names.');
       let channel: SourceRuntime;
       let selection: ReturnType<MvtViewController['bind']>;
       {
@@ -1070,6 +1078,7 @@ export const createLayerEngine = (
           id,
           name,
           options.type,
+          by && [...by],
           filter,
           runtime.source as VectorSource,
           () =>

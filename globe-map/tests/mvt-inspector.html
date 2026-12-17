@@ -24,6 +24,7 @@
     ></label>
     <button disabled>Show layer</button>
     <label><input type="checkbox" checked /> Show polygons</label>
+    <label><input id="join" type="checkbox" /> Join line labels</label>
     <canvas></canvas>
     <script type="module">
       import { createGlobeData, readMvtMetadata } from '../src/index.ts';
@@ -70,6 +71,57 @@
               }
         );
       button.addEventListener('click', () => polygons.onchange());
+      const join = document.querySelector('#join');
+      const ink = document.createElement('canvas');
+      ink.width = 64;
+      ink.height = 20;
+      const pen = ink.getContext('2d');
+      pen.font = 'bold 14px sans-serif';
+      pen.fillText('Survey', 3, 15);
+      const image = await data.addIcon({
+        id: 'name',
+        image: pen.getImageData(0, 0, 64, 20),
+      });
+      const points = data.addSource({ id: 'labels', type: 'points' });
+      const labels = map.addLayer({
+        id: 'labels',
+        source: points,
+        type: 'icons',
+        style: { image, width: 64, height: 20 },
+      });
+      let line, previous;
+      const showLines = () => {
+        line?.release();
+        labels.setLineLabels([]);
+        line = join.checked
+          ? map.addLayer({
+              id: 'lines',
+              source,
+              sourceLayer: select.value,
+              type: 'line',
+              joinBy: ['survey'],
+              paint: { color: '#145488', width: 3, dash: [6, 3] },
+            })
+          : undefined;
+      };
+      join.onchange = showLines;
+      button.addEventListener('click', showLines);
+      map.on('idle', () => {
+        const paths = line?.getJoinedLines();
+        if (!paths || previous === paths) return;
+        previous = paths;
+        const names = paths.map(({ vertices }) => ({
+          path: data.createLineLabelPath(vertices),
+          image,
+          width: 64,
+          height: 20,
+        }));
+        try {
+          labels.setLineLabels(names);
+        } finally {
+          for (const { path } of names) path.release();
+        }
+      });
       button.disabled = false;
       addEventListener('pagehide', (e) => {
         if (!e.persisted) {

@@ -5,6 +5,7 @@
 
 import type { IconLayer, IconLayerOptions } from './icon-types.ts';
 import type {
+  LngLat,
   ScreenPoint,
   RasterLayer,
   RasterLayerOptions,
@@ -248,10 +249,20 @@ interface MvtSelection {
   /** @returns Resident feature identities matching the current expression and geometry kind. */
   readonly getDisplayedFeatureIds: () => readonly VectorId[];
 }
+/** A single unambiguous traversal, suitable for GlobeData.createLineLabelPath. */
+export interface MvtJoinedLine {
+  /** Geographic vertices with producer buffers removed. */
+  readonly vertices: readonly LngLat[];
+  /** Tile-local source identities in traversal order, for getMvtFeatures. */
+  readonly featureIds: readonly VectorId[];
+}
 /** Settings for drawing lines or polygons from a named MVT layer. */
 export type MvtVectorLayerOptions = Omit<VectorLayerOptions, 'source'> &
   MvtLayerBinding &
-  MvtSelectionOptions;
+  MvtSelectionOptions & {
+    /** Join lines with matching attributes at unique endpoints. Use [] to ignore attributes. */
+    readonly joinBy?: readonly string[];
+  };
 /** Settings for drawing point members using a registered icon image. */
 export type MvtIconLayerOptions = Omit<IconLayerOptions, 'source'> &
   MvtLayerBinding &
@@ -259,7 +270,10 @@ export type MvtIconLayerOptions = Omit<IconLayerOptions, 'source'> &
 /** Line or fill display of a named MVT layer. */
 export type MvtVectorLayer = Omit<VectorLayer, 'source'> &
   MvtLayerBinding &
-  MvtSelection;
+  MvtSelection & {
+    /** @returns The current immutable traversals, or an empty list without joinBy. */
+    readonly getJoinedLines: () => readonly MvtJoinedLine[];
+  };
 /** Icon display of a named MVT layer. */
 export type MvtIconLayer = Omit<IconLayer, 'source'> &
   MvtLayerBinding &

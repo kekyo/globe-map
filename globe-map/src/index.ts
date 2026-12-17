@@ -348,6 +348,7 @@ export type {
   MvtFallbackHeightMode,
   MvtLayerFilter,
   MvtLayerStyle,
+  MvtJoinedLine,
   MvtTheme,
   MvtVectorLayer,
   MvtVectorLayerOptions,

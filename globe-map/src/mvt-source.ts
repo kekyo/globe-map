@@ -3,6 +3,7 @@
 // Under MIT
 // https://github.com/kekyo/globe-map
 
+import { connectMvtLines } from './mvt-lines.ts';
 import { compileMvtFilter, filterMvtTile } from './mvt-filter.ts';
 import { releaseMethods } from './disposal.ts';
 import type { Camera } from './camera.ts';
@@ -412,6 +413,7 @@ export const createMvtSourceState = (
         id: string,
         name: string,
         type: 'line' | 'icons' | 'fill',
+        by: readonly string[] | undefined,
         initial: ReturnType<typeof compileMvtFilter> | undefined,
         target: VectorSource,
         visible: () => boolean
@@ -428,6 +430,9 @@ export const createMvtSourceState = (
         let filter = initial,
           zoom = 0;
         let selected: MvtTileData[] = [];
+        let lines: ReturnType<typeof connectMvtLines>['lines'] = Object.freeze(
+          []
+        );
         let cache = new WeakMap<MvtTileData, MvtTileData>();
         const publish = (tiles: ReadonlyMap<string, MvtTileData>) => {
           const values: MvtTileData[] = [];
@@ -440,11 +445,28 @@ export const createMvtSourceState = (
             }
             if (value.featureCount) values.push(value);
           }
+          const joined =
+            by &&
+            connectMvtLines(
+              new Map(
+                values.map((v) => {
+                  const { x, y, z } = v.part.data.space!;
+                  return [[z, x, y].join('/'), v.part.data] as const;
+                })
+              ),
+              by
+            );
           target.replaceGeometryParts(
-            values.map((v) => v.part),
+            joined
+              ? [...joined.parts.values()].map((data) => ({
+                  group: name,
+                  data,
+                }))
+              : values.map((v) => v.part),
             values.flatMap((v) => v.points)
           );
           selected = values;
+          if (joined) lines = joined.lines;
         };
         const follow = followMvtTiles(
           read,
@@ -492,6 +514,10 @@ export const createMvtSourceState = (
             cache = new WeakMap();
             publish(channel.tiles);
             invalidate(true);
+          },
+          getJoinedLines: () => {
+            activeDisplay();
+            return visible() ? lines : [];
           },
           getDisplayedFeatureIds: () => {
             activeDisplay();
