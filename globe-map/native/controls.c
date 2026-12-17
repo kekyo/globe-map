@@ -150,22 +150,27 @@ static double pair_rotation(const ControlState *previous, ControlState *next) {
     return copysign(threshold, next->twist) - next->twist;
 }
 
-// Only defer an initially vertical motion. Bound the change in the vector
-// between the fingers, covering both spread and twist in canvas pixels.
+// Compare with the original contacts until the gesture is clear. A thumb
+// can start well ahead of the other without opening or closing the pinch.
 static PairMode classify_pair(const ControlState *start, const ControlState *next) {
     double x = next->x - start->x, y = next->y - start->y;
     double dx = next->radius * cos(next->angle) - start->radius * cos(start->angle);
     double dy = next->radius * sin(next->angle) - start->radius * sin(start->angle);
-    if (hypot(dx, dy) > fmin(6, start->radius * .08) || fabs(y) < 2 * fabs(x))
+    double spread = fmin(8, start->radius * .08);
+    if (fabs(next->radius - start->radius) > spread || fabs(dx) > spread ||
+        fabs(dy) > fmin(32, start->radius * .15))
         return PAIR_TRANSFORM;
-    if (fabs(y) < 6) {
-        // With a fixed midpoint, even small changes in span are a pinch.
-        if (fabs(y) < 1e-10 && hypot(dx, dy) > 1e-10) return PAIR_TRANSFORM;
-        return PAIR_PENDING;
-    }
-    // Require both fingers to travel vertically in the same direction.
-    if (fabs(y - dy / 2) < 2 * fabs(x - dx / 2) ||
-        fabs(y + dy / 2) < 2 * fabs(x + dx / 2)) return PAIR_TRANSFORM;
+    // A fixed midpoint indicates a pinch or twist even for small steps.
+    if (hypot(x, y) < 1e-10 && hypot(dx, dy) > 1e-10) return PAIR_TRANSFORM;
+    // The trailing finger's travel is negative when the fingers move apart.
+    double trailing = fabs(y) - fabs(dy) / 2;
+    if (trailing < -2 || (fabs(x) >= 4 && fabs(y) < 2 * fabs(x))) return PAIR_TRANSFORM;
+    if (fabs(y) < 6 || trailing < 4) return PAIR_PENDING;
+    // Judge alignment by the shared motion. Each contact must still travel
+    // farther vertically than horizontally, even if their paths differ.
+    if (fabs(y) < 2 * fabs(x) ||
+        fabs(y - dy / 2) <= fabs(x - dx / 2) ||
+        fabs(y + dy / 2) <= fabs(x + dx / 2)) return PAIR_TRANSFORM;
     return PAIR_PITCH;
 }
 
@@ -180,12 +185,14 @@ int gm_controls_move(GmControls *owner, double time) {
     if (next.mode == 3) {
         double span = next.radius;
         if (!pair_position(owner, &next)) return -1;
-        if (next.pair == PAIR_PENDING) next.pair = classify_pair(&owner->state, &next);
+        // Honour an explicitly low twist threshold even during tilt detection.
+        double bearing = next.rotate && next.pair != PAIR_PITCH ? pair_rotation(&owner->state, &next) : 0;
+        if (next.pair == PAIR_PENDING)
+            next.pair = bearing != 0 ? PAIR_TRANSFORM : classify_pair(&owner->state, &next);
         if (next.pair == PAIR_PENDING) return 0;
         if (next.pair == PAIR_TRANSFORM) {
             double factor = next.zoom && span > 0 && next.radius > 0 ? span / next.radius : 1;
             if (fabs(factor - 1) < 1e-12) factor = 1;
-            double bearing = next.rotate ? pair_rotation(&owner->state, &next) : 0;
             if (factor != 1 || bearing != 0 || next.x != from_x || next.y != from_y)
                 status = gesture(owner, GM_GESTURE_PAIR, factor, bearing, from_x, from_y, next.x, next.y, time);
         }

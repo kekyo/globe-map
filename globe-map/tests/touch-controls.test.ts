@@ -328,6 +328,105 @@ describe.each(['scalar', 'simd'] as const)('%s touch controls', (wasm) => {
     }
   });
 
+  // Sampled displacements from two-finger tilts on a Pixel 6.
+  it.each([
+    {
+      span: 240,
+      steps: [
+        [0, -2, 0, 0],
+        [-2, -8, 0, 0],
+        [-5, -25, 0, 0],
+        [-6, -30, -1, -3],
+        [-6, -32, -2, -5],
+      ],
+    },
+    {
+      span: 204,
+      steps: [
+        [0, 0, -2, 0],
+        [0, -1, -4, -4],
+        [0, -4, -5, -6],
+        // Fractional CSS box dimensions can make 5 CSS pixels slightly larger.
+        [-1, -7, -5.000005, -8],
+        [-4, -14, -6, -18],
+      ],
+    },
+    {
+      span: 266,
+      steps: [
+        [1, 5, 0, 0],
+        [1, 9, -1, 1],
+        [3, 14, -1, 4],
+        [4, 27, -2, 14],
+      ],
+    },
+  ])(
+    'tilts despite staggered starts or sideways jitter at $span px',
+    async ({ span, steps }) => {
+      const f = await mount(wasm, {}, false, initial);
+      try {
+        const left = 400 - span / 2,
+          right = 400 + span / 2;
+        f.send('pointerdown', 1, left, 300, 0);
+        f.send('pointerdown', 2, right, 300, 0);
+        for (const [x1, y1, x2, y2] of steps) {
+          f.send('pointermove', 1, left + x1, 300 + y1, 10);
+          f.send('pointermove', 2, right + x2, 300 + y2, 10);
+          f.frame();
+          expect(f.view.getView().z).toBe(5000);
+          expect(f.view.getView().bearing).toBe(0);
+          if (y1 === 0 || y2 === 0) expect(f.view.getView()).toEqual(initial);
+        }
+        const [, y1, , y2] = steps.at(-1)!;
+        expect(f.view.getView().pitch).toBeCloseTo(
+          initial.pitch - (y1 + y2) / 8,
+          6
+        );
+      } finally {
+        f.dispose();
+      }
+    }
+  );
+
+  it('zooms promptly when one finger opens a vertical pinch', async () => {
+    const f = await mount(wasm, {}, false, initial);
+    try {
+      f.send('pointerdown', 1, 400, 240, 0);
+      f.send('pointerdown', 2, 400, 360, 0);
+      f.send('pointermove', 2, 400, 372, 10);
+      f.frame();
+      expect(f.view.getView().z).toBeCloseTo((5000 * 120) / 132, 5);
+      f.send('pointermove', 1, 400, 270, 20);
+      f.send('pointermove', 2, 400, 402, 20);
+      f.frame();
+      expect(f.view.getView().pitch).toBe(initial.pitch);
+    } finally {
+      f.dispose();
+    }
+  });
+
+  it('honours a low rotation threshold when only one finger starts moving', async () => {
+    const f = await mount(
+      wasm,
+      { touch: { rotationThreshold: 2 } },
+      false,
+      initial
+    );
+    try {
+      f.send('pointerdown', 1, 300, 300, 0);
+      f.send('pointerdown', 2, 500, 300, 0);
+      f.send('pointermove', 2, 500, 310, 10);
+      f.frame();
+      expect(f.view.getView().bearing).toBeCloseTo(
+        2 - (Math.atan2(10, 200) * 180) / Math.PI,
+        5
+      );
+      expect(f.view.getView().pitch).toBe(initial.pitch);
+    } finally {
+      f.dispose();
+    }
+  });
+
   it('locks pitch to the initial vertical motion and restores the starting angle after clamping', async () => {
     const f = await mount(wasm, {}, {}, initial);
     try {
