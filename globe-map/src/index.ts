@@ -45,6 +45,7 @@ export {
   type MvtZoomRange,
   type MvtMetadata,
 } from './mvt-metadata.ts';
+export type { SymbolLayout, SymbolHit } from './symbols.ts';
 export type { MvtViewFeatures } from './mvt-types.ts';
 export {
   heightGridSamplesFromRows,

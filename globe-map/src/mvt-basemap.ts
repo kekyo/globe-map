@@ -465,7 +465,7 @@ export const createMvtBasemap = (
           moving: boolean
         ) => {
           if (view)
-            labels?.render(
+            return labels?.render(
               view,
               frame,
               resident,
@@ -486,7 +486,8 @@ export const createMvtBasemap = (
                         : undefined
                     )
                 : false,
-              moving || raster.source.getState().loading
+              moving || raster.source.getState().loading,
+              true
             );
         },
         dispose: () => {

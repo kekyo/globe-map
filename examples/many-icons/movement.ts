@@ -35,21 +35,9 @@ export const createFleet = (count: number) => {
     signY: hash(id, 6) < 0.5 ? -1 : 1,
     phase: id ? hash(id, 4) * 4 : 1,
   }));
-  // Include recent input and extrapolated positions when picking between ticks.
-  // A path switch or delayed input can move a target across the whole map.
   let lastTime = 0,
-    lastMode = '',
-    lastStep = 0,
-    margin = 0;
+    lastMode = '';
   const sample = (seconds: number, mode: string) => {
-    const step =
-      lastMode !== mode
-        ? span + excursion * 2
-        : mode === 'linear'
-          ? excursion * 3
-          : Math.min(span, Math.abs(seconds - lastTime) * 0.34 * excursion);
-    margin = 3 * (step + lastStep);
-    lastStep = step;
     lastTime = seconds;
     lastMode = mode;
     for (let i = 0; i < count; i++) {
@@ -86,19 +74,5 @@ export const createFleet = (count: number) => {
       (Math.atan2(dx * Math.cos((lat[id] * Math.PI) / 180), dy) * 180) / Math.PI
     );
   };
-  const nearby = (west: number, south: number, east: number, north: number) => {
-    const found: number[] = [];
-    // Scan the current columns only on pointer input. An index of spawn points
-    // would miss features once they reach the other side of the common area.
-    for (let i = 0; i < count; i++)
-      if (
-        lng[i] >= west - margin &&
-        lng[i] <= east + margin &&
-        lat[i] >= south - margin &&
-        lat[i] <= north + margin
-      )
-        found.push(i);
-    return found;
-  };
-  return { ids, lng, lat, sample, nearby, heading };
+  return { ids, lng, lat, sample, heading };
 };

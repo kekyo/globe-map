@@ -347,7 +347,8 @@ export const createIconRenderer = (
       opacity: number,
       terrain: boolean,
       halo: Color | null = null,
-      solid: Color | null = null
+      solid: Color | null = null,
+      hidden: ReadonlySet<number> | undefined = undefined
     ) => {
       gl.bindVertexArray(pipeline.vao);
       if (uploaded !== frame) {
@@ -374,7 +375,26 @@ export const createIconRenderer = (
       gl.uniform4f(tint, ...style.color);
       gl.uniform4f(maskHalo, ...(halo ?? disabled));
       gl.uniform4f(solidColor, ...(solid ?? disabled));
-      pipeline.drawBatches(draw, frame, opacity, terrain);
+      if (hidden?.size) {
+        // Skip complete quads in the uploaded order without changing a sibling's shared index buffer.
+        const ranges: number[] = [];
+        for (let i = 0; i < frame.batchCount * 3; i += 3) {
+          const end = frame.batches[i + 1] + frame.batches[i + 2];
+          let start = frame.batches[i + 1];
+          for (let j = start; j < end; j += 6) {
+            if (!hidden.has(frame.indices[j] >>> 2)) continue;
+            if (j > start) ranges.push(frame.batches[i], start, j - start);
+            start = j + 6;
+          }
+          if (start < end) ranges.push(frame.batches[i], start, end - start);
+        }
+        pipeline.drawBatches(
+          draw,
+          { batches: Uint32Array.from(ranges), batchCount: ranges.length / 3 },
+          opacity,
+          terrain
+        );
+      } else pipeline.drawBatches(draw, frame, opacity, terrain);
     },
     dispose: pipeline.dispose,
   };

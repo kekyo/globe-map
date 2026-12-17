@@ -2321,3 +2321,27 @@ it('releases transferred road coordinates while the bitmap and lazy labels are s
   }`);
   expect(result).toEqual({ released: true, width: 512, path: true });
 });
+
+it('picks only drawn symbols on the last frame and lets selection override priority across layers', async () => {
+  const evaluate = await openMvtBrowser();
+  const hits = await evaluate(`async()=>{
+ const map=await harness.mount({view:{lng:0,lat:0,z:12000000,bearing:0,pitch:0}});
+ const image=await harness.whiteIcon();
+ const next=()=>new Promise(resolve=>{const off=map.on('render',()=>{off();resolve();});});
+ const at={x:400,y:300};
+ const draw=async(action)=>{const pending=next();action();await pending;return map.pickSymbol(at)?.id??null;};
+ const add=(id,key,priority)=>{
+ const source=map.data.addSource({type:'points',id});
+ source.add([{id:key,lng:0,lat:0,z:0}]);
+ const layer=map.addLayer({type:'icons',source,id,style:{image,width:30,height:30,anchor:[.5,.5]}});
+ map.setSymbolLayout(id,{group:'places',priority});
+ return layer;
+ };
+ const city=add('cities',17,10),town=add('towns','town',1);
+ await next();
+ const result=[map.pickSymbol(at)?.id,await draw(()=>map.setSymbolLayout('towns',{group:'places',preferredId:'town'})),
+ await draw(()=>town.setState({visible:false})),await draw(()=>city.setState({opacity:0}))];
+ return result;
+ }`);
+  expect(hits).toEqual([17, 'town', 17, null]);
+});

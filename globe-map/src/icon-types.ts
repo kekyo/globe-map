@@ -38,6 +38,8 @@ export interface LineLabelPath extends Disposable {
 
 /** One horizontally typeset image to bend along a line on the rendered ground. */
 export interface LineLabel extends LabelLayout {
+  /** Identity returned by pickSymbol. Omit to use the image ID. */
+  readonly id?: string | number;
   /** Registered geographic vertices. Pass a joined path when two tiles describe one label. */
   readonly path: LineLabelPath;
   /** Registered dataset image. Its left edge is the beginning of the label. */

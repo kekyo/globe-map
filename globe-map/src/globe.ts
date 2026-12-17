@@ -394,6 +394,8 @@ export const createGlobeView = (
       setCameraTracking: engine.setCameraTracking,
       addLayer: engine.addLayer,
       getMvtFeatures: engine.getMvtFeatures,
+      pickSymbol: engine.pickSymbol,
+      setSymbolLayout: engine.setSymbolLayout,
       getLayers: engine.getLayers,
       observeLayers: engine.observeLayers,
       getAttributions: engine.getAttributions,

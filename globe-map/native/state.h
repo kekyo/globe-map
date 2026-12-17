@@ -92,6 +92,12 @@ const uint32_t *gm_state_resolve(GmState *state, uint32_t bytes, uint32_t count)
 uint32_t gm_state_generation(GmState *state, uint32_t handle);
 /** @return Independent owned state, or NULL on allocation failure. */
 GmState *gm_state_create(void);
+/** @param state Live feature store. @return Last insertion generation at draw time. */
+uint32_t gm_state_symbol_epoch(const GmState *state);
+/** @param state Live store. @param handle Rendered slot. @param epoch Last insertion at draw time.
+ * @return Borrowed numeric identity, UTF-8 address and length (-1 for a number), or NULL after slot reuse.
+ * Copy before the next mutation or lookup. */
+const double *gm_state_symbol_id(GmState *state, uint32_t handle, uint32_t epoch);
 /** Bind an empty source to the map's clock before any commands or subscriptions.
  * @param state New owner. @param clock Borrowed clock, which must outlive the owner.
  * @return Nonzero on success; an existing binding or populated source is rejected. */

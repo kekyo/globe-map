@@ -245,6 +245,24 @@ const pointerPosition = (event: PointerEvent): ScreenPoint => {
   };
 };
 const inspect = (point: ScreenPoint) => {
+  const symbol = map.pickSymbol(point);
+  if (symbol?.sourceLayer && symbol.featureId !== undefined) {
+    const feature = map
+      .getMvtFeatures(vectorSource)
+      .getFeature(symbol.sourceLayer, symbol.featureId);
+    if (feature) {
+      selection.value = [
+        symbol.sourceLayer,
+        String(symbol.featureId),
+        JSON.stringify(
+          feature.properties,
+          (_, v) => (typeof v === 'bigint' ? String(v) : v),
+          2
+        ),
+      ].join('\n');
+      return;
+    }
+  }
   const hit = tileType.value !== 'raster' && vectorLayer.pickBuilding(point);
   if (hit) {
     const feature = map

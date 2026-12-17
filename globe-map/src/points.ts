@@ -252,6 +252,18 @@ export const createPointStore = (
     moving = result > 0;
   };
   return {
+    symbolEpoch: () => core.api.gm_state_symbol_epoch(owner),
+    symbolId: (slot: number, epoch: number): PointId | undefined => {
+      active();
+      const pointer = core.api.gm_state_symbol_id(owner, slot, epoch);
+      if (!pointer) return;
+      const [value, at, length] = core.doubles(pointer, 3);
+      return length < 0
+        ? value
+        : new TextDecoder('utf-8', { ignoreBOM: true }).decode(
+            new Uint8Array(core.memory.buffer, at, length)
+          );
+    },
     nativeOwner: (): number => {
       active();
       return owner;
