@@ -6,6 +6,7 @@
 import {
   createGlobeData,
   type GlobeMap,
+  type ScreenPoint,
   type GlobeQuality,
   type WasmVariant,
   type IconImage,
@@ -85,7 +86,6 @@ export const createScene = async (
   const gpu = String(
     gl.getParameter(driver?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER)
   );
-  const controls = attachPointerControls(map, canvas);
   const bitmap = map.addLayer({
     type: 'raster',
     source: raster,
@@ -428,10 +428,11 @@ export const createScene = async (
     report = undefined;
     timings.reset(performance.now());
   };
-  const locate = (event: PointerEvent) => {
-    const rect = canvas.getBoundingClientRect(),
-      x = event.clientX - rect.left,
-      y = event.clientY - rect.top;
+  const pointerPosition = (event: PointerEvent): ScreenPoint => {
+    const rect = canvas.getBoundingClientRect();
+    return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+  };
+  const locate = ({ x, y }: ScreenPoint) => {
     const middle = map.unproject({ x, y });
     pointer = middle
       ? middle.lng.toFixed(5) + ', ' + middle.lat.toFixed(5)
@@ -468,6 +469,9 @@ export const createScene = async (
     }
     return best;
   };
+  const controls = attachPointerControls(map, canvas, {
+    touch: { onTap: (point) => select(locate(point)) },
+  });
   const listeners = new AbortController();
   const options = { signal: listeners.signal };
   let down: { x: number; y: number } | undefined;
@@ -475,6 +479,7 @@ export const createScene = async (
   canvas.addEventListener(
     'pointerdown',
     (e) => {
+      if (e.pointerType === 'touch') return;
       down = { x: e.clientX, y: e.clientY };
     },
     options
@@ -482,8 +487,9 @@ export const createScene = async (
   canvas.addEventListener(
     'pointerup',
     (e) => {
+      if (e.pointerType === 'touch') return;
       if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 4)
-        select(locate(e));
+        select(locate(pointerPosition(e)));
       down = undefined;
     },
     options
@@ -491,10 +497,11 @@ export const createScene = async (
   canvas.addEventListener(
     'pointermove',
     (e) => {
-      if (config.hover && !down) hoverId = locate(e);
+      const point = pointerPosition(e);
+      if (e.pointerType !== 'touch' && config.hover && !down)
+        hoverId = locate(point);
       else {
-        const r = canvas.getBoundingClientRect(),
-          p = map.unproject({ x: e.clientX - r.left, y: e.clientY - r.top });
+        const p = map.unproject(point);
         pointer = p ? p.lng.toFixed(5) + ', ' + p.lat.toFixed(5) : 'Sky';
         hoverId = undefined;
       }

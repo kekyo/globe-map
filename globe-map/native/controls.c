@@ -24,7 +24,7 @@ typedef struct { double time, x, y; } InputSample;
 
 struct GmControls {
     GmValues *values;
-    double input[14];
+    double input[14], point[2];
     ControlState state;
     InputSample samples[SAMPLE_CAPACITY];
     uint32_t first, count;
@@ -55,6 +55,11 @@ static int position(GmControls *owner, double *x, double *y) {
     *x = ((p[0] - p[2]) * p[6]) / p[4] - p[8];
     *y = ((p[1] - p[3]) * p[7]) / p[5] - p[9];
     return isfinite(*x) && isfinite(*y);
+}
+
+const double *gm_controls_point(GmControls *owner) {
+    if (!owner || !position(owner, &owner->point[0], &owner->point[1])) return NULL;
+    return owner->point;
 }
 
 static int pitch_origin(GmControls *owner, ControlState *s) {

@@ -3,7 +3,7 @@
 // Under MIT
 // https://github.com/kekyo/globe-map
 
-import type { GlobeMap } from './types.ts';
+import type { GlobeMap, ScreenPoint } from './types.ts';
 import { createTouchControls } from './touch-controls.ts';
 import { getCanvasBox } from './canvas-box.ts';
 import { openPointerInput } from './pointer-bindings.ts';
@@ -12,8 +12,16 @@ import { releaseMethods, completeDisposal } from './disposal.ts';
 /** A keyboard modifier. Super denotes Command or the Windows/Meta key. */
 export type PointerModifier = 'Shift' | 'Control' | 'Alt' | 'Super';
 
-/** Optional per-view mouse gesture bindings. */
+/** Optional per-view pointer gesture bindings. */
 export interface PointerControlsOptions {
+  /** Finger gestures on this canvas. */
+  readonly touch?: {
+    /** Zoom about the second tap when taps are within 300 ms and 24 CSS pixels. Defaults to true. */
+    readonly doubleTapZoom?: boolean;
+    /** Receives confirmed single taps once, after the double-tap window when enabled.
+     * @param point Position in CSS pixels within the canvas content area. */
+    readonly onTap?: (point: ScreenPoint) => void;
+  };
   /** The drag bindings must be distinct. Wheel may reuse either key. */
   readonly modifiers?: {
     /** Changes bearing during drag. Defaults to Shift. */
@@ -84,7 +92,7 @@ export const attachPointerControls = (
     );
   const events = new AbortController();
   const input = openPointerInput(map);
-  const touch = createTouchControls(canvas, input);
+  const touch = createTouchControls(canvas, input, map, options.touch);
   const previousTouchAction = canvas.style.touchAction;
   const previousCursor = canvas.style.cursor;
   const previousTabIndex = canvas.tabIndex;

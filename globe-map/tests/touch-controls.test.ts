@@ -10,7 +10,12 @@ import {
 } from '../src/controls.ts';
 import { createCore } from '../src/core.ts';
 import { bindPointerInput } from '../src/pointer-bindings.ts';
-import type { CameraMotionOptions, GlobeMap, GlobeView } from '../src/types.ts';
+import type {
+  CameraMotionOptions,
+  GlobeMap,
+  GlobeView,
+  ScreenPoint,
+} from '../src/types.ts';
 import { createViewState } from '../src/view-state.ts';
 
 const initial = { lng: 137, lat: 35, z: 5000, bearing: 0, pitch: 35 };
@@ -33,7 +38,10 @@ const mount = async (
     45,
     motion
   );
-  const map = {} as GlobeMap;
+  const zoomBy = vi.fn((factor: number, point: ScreenPoint) =>
+    view.zoomBy(factor, point, performance.now())
+  );
+  const map = { zoomBy } as unknown as GlobeMap;
   const unbind = bindPointerInput(map, () => view.createPointerInput());
   const captured = new Set<number>();
   const frames = new Map<number, FrameRequestCallback>();
@@ -76,6 +84,7 @@ const mount = async (
   const controls = attachPointerControls(map, canvas, options);
   return {
     controls,
+    zoomBy,
     canvas,
     captured,
     view,
@@ -114,7 +123,10 @@ const mount = async (
   };
 };
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 describe.each(['scalar', 'simd'] as const)('%s touch controls', (wasm) => {
   it('opens and closes around an off-centre point in canvas coordinates', async () => {
@@ -358,6 +370,152 @@ describe.each(['scalar', 'simd'] as const)('%s touch controls', (wasm) => {
         expect(Math.abs(v.lng - polarLongitude)).toBeLessThan(30);
         expect(v.z).toBeLessThanOrEqual(50_000_000);
       }
+    } finally {
+      f.dispose();
+    }
+  });
+
+  it.each([
+    [300, 24, true],
+    [301, 24, false],
+    [300, 25, false],
+  ] as const)(
+    'distinguishes taps %i ms and %i px apart',
+    async (delay, distance, double) => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      const onTap = vi.fn();
+      const f = await mount(wasm, { touch: { onTap } }, false, initial);
+      try {
+        const point = { x: 440 + distance, y: 320 };
+        const anchor = f.view.camera.unproject(point)!;
+        f.send('pointerdown', 1, 440, 320, 0);
+        f.send('pointerup', 1, 440, 320, 10);
+        expect(onTap).not.toHaveBeenCalled();
+        f.send('pointerdown', 1, point.x, point.y, delay);
+        f.send('pointerup', 1, point.x, point.y, delay + 10);
+        vi.advanceTimersByTime(500);
+        if (double) {
+          expect(f.zoomBy).toHaveBeenCalledExactlyOnceWith(0.5, point);
+          expect(f.view.getView().z).toBe(2500);
+          expect(f.view.camera.project(anchor)!.x).toBeCloseTo(point.x, 2);
+          expect(onTap).not.toHaveBeenCalled();
+        } else {
+          expect(onTap.mock.calls).toEqual([[{ x: 440, y: 320 }], [point]]);
+          expect(f.zoomBy).not.toHaveBeenCalled();
+        }
+      } finally {
+        f.dispose();
+      }
+    }
+  );
+
+  it.each([true, false])(
+    'reports a single tap once with slight movement, double tap enabled %s',
+    async (doubleTapZoom) => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      const onTap = vi.fn();
+      const f = await mount(
+        wasm,
+        { touch: { doubleTapZoom, onTap } },
+        {},
+        initial
+      );
+      try {
+        f.send('pointerdown', 1, 410, 310, 0);
+        f.send('pointermove', 1, 414, 310, 20);
+        f.send('pointerup', 1, 413, 310, 30);
+        expect(onTap).toHaveBeenCalledTimes(doubleTapZoom ? 0 : 1);
+        vi.advanceTimersByTime(350);
+        expect(onTap).toHaveBeenCalledExactlyOnceWith({ x: 413, y: 310 });
+        expect(f.view.getView()).toEqual(initial);
+        expect(f.view.moving()).toBe(false);
+      } finally {
+        f.dispose();
+      }
+    }
+  );
+
+  it.each([
+    'pinch',
+    'drag',
+    'pointercancel',
+    'lostpointercapture',
+    'blur',
+    'release',
+  ])('discards tap candidates after %s', async (action) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const onTap = vi.fn();
+    const f = await mount(wasm, { touch: { onTap } }, {}, initial);
+    try {
+      f.send('pointerdown', 1, 400, 300, 0);
+      f.send('pointerup', 1, 400, 300, 10);
+      if (action === 'release') f.controls.release();
+      else {
+        f.send('pointerdown', 1, 400, 300, 20);
+        if (action === 'pinch') {
+          f.send('pointerdown', 2, 500, 300, 40);
+          f.send('pointermove', 2, 600, 300, 50);
+          f.send('pointerup', 2, 600, 300, 60);
+        } else if (action === 'drag') {
+          f.send('pointermove', 1, 410, 300, 40);
+          f.send('pointermove', 1, 400, 300, 60);
+        } else f.send(action, 1, 400, 300, 40);
+        f.send('pointerup', 1, 400, 300, 70);
+      }
+      vi.advanceTimersByTime(500);
+      expect(onTap).not.toHaveBeenCalled();
+      expect(f.zoomBy).not.toHaveBeenCalled();
+    } finally {
+      f.dispose();
+    }
+  });
+
+  it.each([true, false])(
+    'uses the configured inertia only for a fast single-finger pan (%s)',
+    async (inertia) => {
+      const f = await mount(wasm, {}, { inertia }, initial);
+      try {
+        f.send('pointerdown', 1, 300, 300, 0);
+        f.send('pointermove', 1, 316, 300, 16);
+        f.send('pointermove', 1, 332, 300, 32);
+        f.send('pointerup', 1, 332, 300, 36);
+        expect(f.view.getView().lng).not.toBe(initial.lng);
+        expect(f.view.moving()).toBe(inertia);
+        f.send('pointerdown', 1, 332, 300, 40);
+        expect(f.view.moving()).toBe(false);
+      } finally {
+        f.dispose();
+      }
+    }
+  );
+
+  it('honours the altitude floor and camera interpolation on double tap', async () => {
+    const f = await mount(wasm, {}, {}, { ...initial, z: 150 });
+    try {
+      for (const t of [0, 100]) {
+        f.send('pointerdown', 1, 400, 300, t);
+        f.send('pointerup', 1, 400, 300, t + 10);
+      }
+      expect(f.view.moving()).toBe(true);
+      expect(f.view.read(undefined).z.target).toBe(100);
+    } finally {
+      f.dispose();
+    }
+  });
+
+  it('keeps the second contact eligible for a single tap when the first timer expires', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const onTap = vi.fn();
+    const f = await mount(wasm, { touch: { onTap } }, false, initial);
+    try {
+      f.send('pointerdown', 1, 400, 300, 0);
+      f.send('pointerup', 1, 400, 300, 10);
+      vi.advanceTimersByTime(280);
+      f.send('pointerdown', 1, 400, 300, 290);
+      vi.advanceTimersByTime(50);
+      f.send('pointerup', 1, 400, 300, 340);
+      vi.advanceTimersByTime(350);
+      expect(onTap).toHaveBeenCalledTimes(2);
     } finally {
       f.dispose();
     }

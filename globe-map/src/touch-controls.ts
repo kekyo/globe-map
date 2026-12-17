@@ -4,16 +4,59 @@
 // https://github.com/kekyo/globe-map
 
 import { getCanvasBox } from './canvas-box.ts';
+import type { GlobeMap, ScreenPoint } from './types.ts';
+import type { PointerControlsOptions } from './controls.ts';
 import type { PointerInput } from './pointer-input.ts';
+
+const tapWindow = 300;
+const distance = (a: ScreenPoint, b: ScreenPoint) =>
+  Math.hypot(a.x - b.x, a.y - b.y);
 
 /** Tracks the contacts belonging to a single canvas.
  * @param canvas Surface receiving pointer capture.
  * @param input Camera input shared with mouse and pen controls.
+ * @param map Globe receiving anchored double-tap zooms.
+ * @param options Touch settings for this canvas.
  * @returns Event handlers and cancellation for the controller's lifetime. */
 export const createTouchControls = (
   canvas: HTMLCanvasElement,
-  input: PointerInput
+  input: PointerInput,
+  map: GlobeMap,
+  options: PointerControlsOptions['touch']
 ) => {
+  let origin: ScreenPoint | undefined;
+  let pending: { point: ScreenPoint; stamp: number } | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const discardTaps = () => {
+    origin = pending = undefined;
+    clearTimeout(timer);
+    timer = undefined;
+  };
+  const tap = (point: ScreenPoint, stamp: number) => {
+    const previous = pending;
+    discardTaps();
+    if (options?.doubleTapZoom === false) {
+      options.onTap?.(point);
+      return;
+    }
+    if (
+      previous &&
+      stamp >= previous.stamp &&
+      stamp - previous.stamp <= tapWindow &&
+      distance(point, previous.point) <= 24
+    ) {
+      map.zoomBy(0.5, point);
+      return;
+    }
+    pending = { point, stamp };
+    // The boundary is inclusive, even on clocks quantized to milliseconds.
+    timer = setTimeout(() => {
+      // A subsequent finger may already be down when the first tap expires.
+      pending = timer = undefined;
+      if (input.alive()) options?.onTap?.(point);
+    }, tapWindow + 1);
+    if (previous) options?.onTap?.(previous.point);
+  };
   let first: PointerEvent | undefined;
   let second: PointerEvent | undefined;
   let frame: number | undefined;
@@ -31,6 +74,7 @@ export const createTouchControls = (
       canvas.releasePointerCapture(pointer.pointerId);
   };
   const cancel = () => {
+    discardTaps();
     if (frame !== undefined) cancelAnimationFrame(frame);
     frame = undefined;
     const a = first,
@@ -56,12 +100,14 @@ export const createTouchControls = (
     }
     try {
       if (first) {
+        discardTaps();
         second = event;
         write(first, second);
         input.beginPair();
       } else {
         first = event;
         write(first, undefined);
+        origin = input.point();
         input.begin(0, event.timeStamp);
       }
       canvas.setPointerCapture(event.pointerId);
@@ -81,12 +127,17 @@ export const createTouchControls = (
       if (frame === undefined) frame = requestAnimationFrame(applyPair);
       return;
     }
-    const samples = input.inertia ? event.getCoalescedEvents?.() : undefined;
+    const samples =
+      input.inertia || origin ? event.getCoalescedEvents?.() : undefined;
     const box = getCanvasBox(canvas),
       rect = canvas.getBoundingClientRect();
     for (const sample of samples?.length ? samples : [event]) {
       if (first !== event || second || !input.alive()) break;
       input.write(sample.clientX, sample.clientY, box, rect);
+      if (origin) {
+        if (distance(input.point(), origin) <= 4) continue;
+        discardTaps();
+      }
       input.move(input.now(), sample.timeStamp);
     }
   };
@@ -114,11 +165,19 @@ export const createTouchControls = (
     } else {
       first = undefined;
       drop(event);
-      if (input.inertia) {
+      if (origin) {
         write(event, undefined);
-        input.end(event.timeStamp, input.now());
+        const point = input.point();
+        input.cancel();
+        if (distance(point, origin) <= 4) tap(point, event.timeStamp);
+        else discardTaps();
+      } else {
+        if (input.inertia) {
+          write(event, undefined);
+          input.end(event.timeStamp, input.now());
+        }
+        input.cancel();
       }
-      input.cancel();
     }
   };
   return { active: () => first !== undefined, down, move, end, cancel };

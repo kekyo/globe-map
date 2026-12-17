@@ -20,6 +20,10 @@ GmControls *gm_controls_create(GmValues *values);
  * outer CSS width/height, content inset left/top, content width/height, second client x/y for pairs.
  * Valid until destruction. Write fresh DOM measurements before each command. */
 double *gm_controls_input(GmControls *owner);
+/** Convert the first input position to a canvas-local tap location.
+ * @param owner Controller with current DOM measurements.
+ * @return Borrowed CSS x/y until the next call, or NULL for invalid input. */
+const double *gm_controls_point(GmControls *owner);
 /** Begin/restart a drag at the input position.
  * @param owner Controller. @param mode Pan 0, pitch 1, rotation 2.
  * @return Zero success, -1 invalid input without changing gesture state.

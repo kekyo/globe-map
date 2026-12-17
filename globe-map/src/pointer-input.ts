@@ -3,6 +3,7 @@
 // Under MIT
 // https://github.com/kekyo/globe-map
 
+import type { ScreenPoint } from './types.ts';
 import type { CoordinateCore } from './core.ts';
 import type { CanvasBox } from './canvas-box.ts';
 
@@ -23,6 +24,8 @@ export interface PointerInput {
     box: CanvasBox,
     rect: Pick<DOMRectReadOnly, 'left' | 'top' | 'width' | 'height'>
   ) => void;
+  /** @returns The current input position in canvas-local CSS pixels. */
+  readonly point: () => ScreenPoint;
   /** Completes a two-contact measurement after write.
    * @param clientX Second client x. @param clientY Second client y. */
   readonly writeSecond: (clientX: number, clientY: number) => void;
@@ -106,6 +109,13 @@ export const createPointerInput = (
       input[9] = box.top;
       input[10] = box.width;
       input[11] = box.height;
+    },
+    point: () => {
+      active();
+      const offset = core.api.gm_controls_point(owner);
+      if (!offset) throw new RangeError('Invalid tap position.');
+      const point = core.doubles(offset, 2);
+      return { x: point[0], y: point[1] };
     },
     writeSecond: (clientX, clientY) => {
       active();
