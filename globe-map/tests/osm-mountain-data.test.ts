@@ -5,10 +5,8 @@
 
 import { readFile } from 'node:fs/promises';
 import { expect, it } from 'vitest';
-import {
-  decodeTerrarium,
-  terrariumTile,
-} from '../../examples/osm/terrarium.ts';
+import { decodeTerrainTile } from '../src/terrain-tile-decoder.ts';
+import { terrariumTile } from '../../examples/osm/terrarium.ts';
 import {
   attachHeightGridFactory,
   createHeightGridFactory,
@@ -39,9 +37,11 @@ it.each([
         const bytes = await readFile(
           `../examples/osm/data/terrarium/8-${x}-${y}.png`
         );
-        using samples = await decodeTerrarium(
+        using samples = await decodeTerrainTile(
           factory,
           bytes,
+          256,
+          'terrarium',
           new AbortController().signal
         );
         using data = factory.createGrid(samples, {

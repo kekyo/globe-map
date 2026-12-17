@@ -523,6 +523,13 @@ export interface GlobeMap extends Disposable {
   readonly setStars: (stars: GlobeStars) => void;
   /** @returns A stable observer of settings, with no per-frame notifications. */
   readonly observeLighting: () => StateObserver<GlobeLighting>;
+  /** Selects terrain loaded on demand for this view.
+   * @param options Source coverage, format and tile loader.
+   * @returns A provider owned by this view, closed when terrain is replaced.
+   * @remarks The source bounds and heights are registered before requests begin. */
+  readonly createTerrainProvider: (
+    options: import('./terrain-provider.ts').TerrainProviderOptions
+  ) => import('./terrain-provider.ts').TerrainProvider;
   /** Replaces normalized terrain atomically; null restores the reference sphere.
    * @param grid A terrain registered with this dataset in the scene's reference, or null.
    * @remarks The view retains its own selection of the immutable samples.

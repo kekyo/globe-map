@@ -3,6 +3,9 @@
 // Under MIT
 // https://github.com/kekyo/globe-map
 
+import { RASTER_PLANES } from '../src/layout.ts';
+import { createTerrain } from '../src/terrain.ts';
+import { createTileMesh } from './mesh-fixture.ts';
 import { createCoreFacade } from '../src/core.ts';
 import { expect, it } from 'vitest';
 import { createLayerEngine } from '../src/layer-engine.ts';
@@ -392,5 +395,89 @@ it.each(['scalar', 'simd'] as const)(
     }
     expect(core.getElevationMemory().currentBytes).toBe(0);
     expect(core.getHeightGridMemory().descriptors).toBe(0);
+  }
+);
+
+it.each(['scalar', 'simd'] as const)(
+  'joins %s cell-centred tiles across the dateline with matching heights and normals in either arrival order',
+  async (wasm) => {
+    using factory = await createHeightGridFactory({ wasm });
+    const scope = attachHeightGridFactory(factory, undefined, undefined);
+    const { core } = scope;
+    const ground = createTerrain(core, 'sphere');
+    try {
+      const samples = (value: number) => {
+        const bytes = new TextEncoder().encode(
+          `${value},${value}\n${value},${value}`
+        );
+        using decoder = factory.createTxt(2, 2, bytes.length);
+        decoder.write(bytes);
+        while (!decoder.step(64, 4)) {}
+        return decoder.take();
+      };
+      using west = samples(20),
+        east = samples(60);
+      const entries = [
+        { z: 0, x: 0, y: 0, bounds, samples: west },
+        {
+          z: 0,
+          x: 1,
+          y: 0,
+          bounds: { ...bounds, west: 0, east: 180 },
+          samples: east,
+        },
+      ];
+      const layout = { ...geometry, sampleLocation: 'cell-centers' } as const;
+      for (const [first, second] of [entries, [...entries].reverse()]) {
+        using partial = factory.createTiles(
+          layout,
+          [first, { ...second, samples: null }],
+          null
+        );
+        while (!partial.step(16)) {}
+        using tiles = factory.createTiles(layout, [first, second], partial);
+        while (!tiles.step(16)) {}
+        ground.set({
+          sourceId: 'dateline',
+          revision: String(first.x),
+          verticalReference: 'sphere',
+          minimumMeters: 0,
+          maximumMeters: 100,
+          retainPrevious: false,
+          bounds: { ...bounds, east: 180 },
+          tiles,
+        });
+        expect(
+          ground.sample(new Float64Array([-180, 180, 0, 0])).heights
+        ).toEqual(new Float64Array([40, 40]));
+        const mesh = (x: number) =>
+          createTileMesh(
+            { z: 4, x, y: 8 },
+            6,
+            undefined,
+            'equirectangular',
+            core,
+            0,
+            ground.native()
+          );
+        const left = mesh(0),
+          right = mesh(31);
+        try {
+          const count = left.vertices.length / RASTER_PLANES;
+          for (let row = 0; row <= 4; row++)
+            for (let axis = 0; axis < 3; axis++) {
+              const index = (5 + axis) * count + row * 5;
+              expect(left.vertices[index]).toBe(right.vertices[index + 4]);
+            }
+        } finally {
+          left.dispose();
+          right.dispose();
+        }
+      }
+    } finally {
+      ground.dispose();
+      scope.dispose();
+    }
+    expect(core.getElevationMemory().currentBytes).toBe(0);
   }
 );

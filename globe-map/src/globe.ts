@@ -16,6 +16,7 @@ import { defaultQuality, updateQuality } from './quality';
 import { createLighting, validateLighting } from './lighting';
 import { createStars, defaultStars, validateStars } from './stars';
 import type { GlobeData, GlobeEvents, GlobeMap, GlobeOptions } from './types';
+import { createTerrainController } from './terrain-provider.ts';
 import { validateVerticalReference } from './terrain.ts';
 import { releaseMethods, completeDisposal } from './disposal.ts';
 import { bindPointerInput } from './pointer-bindings.ts';
@@ -130,6 +131,7 @@ export const createGlobeView = (
       memoryGrowths: core.getMemoryGrowths(),
       memoryBytes: core.memory.buffer.byteLength,
     });
+    const terrainController = createTerrainController();
     let selectionDirty = true;
     let bufferDirty = true;
     const listeners = new Map<keyof GlobeEvents, Set<(value: never) => void>>();
@@ -231,6 +233,8 @@ export const createGlobeView = (
           // Source observers can change the camera or stack synchronously during
           // selection. Keep their invalidation and finish on the scheduled frame.
           selectionDirty = false;
+          terrainController.refresh();
+          if (disposed || contextLost || selectionDirty) return;
           engine.select(
             camera,
             gl.drawingBufferHeight / height,
@@ -306,6 +310,7 @@ export const createGlobeView = (
           !frame &&
           wakeup === undefined &&
           !selectionDirty &&
+          !terrainController.pending() &&
           !engine.pending()
         )
           emit('idle', renderedView);
@@ -419,14 +424,20 @@ export const createGlobeView = (
         return stars.observer.getSnapshot();
       },
       observeStars: () => stars.observer,
+      createTerrainProvider: (options) =>
+        terrainController.create(map, options, schedule),
       setTerrain: (terrain) =>
-        engine.setTerrain(data.groundData.terrain(terrain)),
+        terrainController.replace(() =>
+          engine.setTerrain(data.groundData.terrain(terrain))
+        ),
       setHeightScene: (scene) =>
-        engine.setHeightScene({
-          ...scene,
-          terrain: data.groundData.terrain(scene.terrain),
-          corrections: data.groundData.corrections(scene.corrections),
-        }),
+        terrainController.replace(() =>
+          engine.setHeightScene({
+            ...scene,
+            terrain: data.groundData.terrain(scene.terrain),
+            corrections: data.groundData.corrections(scene.corrections),
+          })
+        ),
       setHeightCorrections: (models) =>
         engine.setHeightCorrections(data.groundData.corrections(models)),
       getTerrainState: engine.getTerrainState,
@@ -619,6 +630,7 @@ export const createGlobeView = (
               if (!engine.isDisposed()) return;
               disposed = true;
               completeDisposal([
+                terrainController.dispose,
                 unbindPointerInput,
                 cancelWakeup,
                 () => cancelAnimationFrame(frame),

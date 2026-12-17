@@ -171,7 +171,7 @@ let mountainsInView: ReturnType<typeof createMountainTerrain> | undefined;
 const showMountains = () => {
   if (!mountainsInView) {
     selection.value = selection.defaultValue;
-    mountainsInView = createMountainTerrain(data, map, (message) => {
+    mountainsInView = createMountainTerrain(map, (message) => {
       if (reliefStatus.textContent !== message)
         reliefStatus.textContent = message;
     });
@@ -187,7 +187,6 @@ relief.addEventListener(
     else {
       mountainsInView?.release();
       mountainsInView = undefined;
-      map.setTerrain(null);
       selection.value = selection.defaultValue;
       mountainView.value = '';
       reliefCredit.hidden = true;

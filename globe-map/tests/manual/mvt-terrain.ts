@@ -4,10 +4,8 @@
 // https://github.com/kekyo/globe-map
 
 import { decodeGeoid } from './mvt-geoid.ts';
-import {
-  decodeTerrarium,
-  terrariumTile,
-} from '../../../examples/osm/terrarium.ts';
+import { decodeTerrainTile } from '../../src/terrain-tile-decoder.ts';
+import { terrariumTile } from '../../../examples/osm/terrarium.ts';
 import type {
   GlobeMap,
   HeightGridFactory,
@@ -49,9 +47,11 @@ export const decodeRecordedTerrain = async (
   station: 'station' | 'tokyo' = 'station'
 ): Promise<SharedHeightGrid> => {
   if (condition !== 'terrarium-ready') return await decodeGeoid(factory, bytes);
-  using samples = await decodeTerrarium(
+  using samples = await decodeTerrainTile(
     factory,
     bytes,
+    256,
+    'terrarium',
     new AbortController().signal
   );
   return {

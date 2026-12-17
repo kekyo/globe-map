@@ -446,3 +446,336 @@ it('notifies a view returning to an already observed live source and detaches re
     data.release();
   }
 });
+
+const terrainView = { lng: 45, lat: 45, z: 1000000, bearing: 0 };
+const terrainSource = {
+  sourceId: 'dem',
+  verticalReference: 'sphere',
+  encoding: 'gsi-txt',
+  minimumMeters: -100,
+  maximumMeters: 200,
+  tilingScheme: 'equirectangular',
+  sampleLocation: 'nodes',
+  tileSize: 2,
+  minZoom: 1,
+  maxZoom: 1,
+  bounds: { west: 0, north: 90, east: 90, south: 0 },
+} as const;
+
+// Each 2 × 2 tile is a constant 42 m in its input datum.
+it.each([
+  [
+    'terrarium',
+    'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGNo0GIAIgYIBQAUpgKpj+SdUgAAAABJRU5ErkJggg==',
+  ],
+  [
+    'terrain-rgb',
+    'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEUlEQVR4nGNg7HBh7HBhgFAAFW4DNa3xy/wAAAAASUVORK5CYII=',
+  ],
+  [
+    'gsi-png',
+    'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAD0lEQVR4nGNgEMgAIQgFAAuOAeHCuN4eAAAAAElFTkSuQmCC',
+  ],
+  ['gsi-txt', null],
+] as const)(
+  'terrain provider converts %s into the map datum before publication',
+  async (encoding, base64) => {
+    using data = await createGlobeData();
+    using map = await data.createGlobeMap(
+      Object.assign(surface(), { height: 600 }) as unknown as HTMLCanvasElement,
+      { view: terrainView }
+    );
+    using builder = data.heightGrids.createModel({
+      width: 2,
+      height: 2,
+      halo: 0,
+      bounds: terrainSource.bounds,
+      tilingScheme: 'equirectangular',
+      sampleLocation: 'nodes',
+    });
+    builder.writeRows([
+      [5, 5],
+      [5, 5],
+    ]);
+    while (!builder.step(4)) {}
+    using model = builder.take();
+    const load = vi.fn(async () =>
+      base64
+        ? new Uint8Array(Buffer.from(base64, 'base64'))
+        : new TextEncoder().encode('42,42\n42,42')
+    );
+    using provider = map.createTerrainProvider({
+      ...terrainSource,
+      encoding,
+      verticalReference: 'local',
+      correction: { model, toReference: 'sphere' },
+      load,
+    });
+    model.release();
+    expect(map.getTerrainState()).toMatchObject({
+      active: true,
+      sourceId: 'dem',
+      maximumMeters: null,
+    });
+    const changed = vi.fn();
+    provider.observeState().subscribe(changed);
+    await expect.poll(() => provider.getState().loading).toBe(false);
+    expect(provider.getState()).toMatchObject({ ready: 1, error: null });
+    expect(load).toHaveBeenCalledExactlyOnceWith(
+      { z: 1, x: 2, y: 0, bounds: terrainSource.bounds },
+      expect.any(AbortSignal)
+    );
+    expect(map.getTerrainState()).toMatchObject({
+      minimumMeters: 47,
+      maximumMeters: 47,
+    });
+    expect(changed).toHaveBeenCalled();
+    provider.release();
+    expect(map.getTerrainState().active).toBe(false);
+  }
+);
+
+it('terrain provider separates failed, missing and partial tiles and retains the last good samples on retry', async () => {
+  using data = await createGlobeData();
+  using map = await data.createGlobeMap(
+    Object.assign(surface(), { height: 600 }) as unknown as HTMLCanvasElement,
+    { view: terrainView }
+  );
+  const load = vi
+    .fn<() => Promise<Uint8Array | null>>()
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce(null)
+    .mockResolvedValueOnce(new TextEncoder().encode('e,e\ne,e'))
+    .mockResolvedValueOnce(new TextEncoder().encode('42,e\ne,1'))
+    .mockResolvedValueOnce(null);
+  using provider = map.createTerrainProvider({ ...terrainSource, load });
+  await expect.poll(() => provider.getState().loading).toBe(false);
+  expect(provider.getState()).toMatchObject({ failed: 1, error: 'offline' });
+  for (let i = 0; i < 2; i++) {
+    provider.retry();
+    await expect.poll(() => provider.getState().loading).toBe(false);
+    expect(provider.getState()).toMatchObject({
+      noData: 1,
+      failed: 0,
+      error: null,
+    });
+  }
+  const off = map.observeTerrain().subscribe(() => {
+    if (map.getTerrainState().maximumMeters === 42) throw new Error('observer');
+  });
+  provider.retry();
+  await expect.poll(() => provider.getState().loading).toBe(false);
+  off();
+  expect(map.getTerrainState()).toMatchObject({
+    minimumMeters: 1,
+    maximumMeters: 42,
+  });
+  provider.retry();
+  await expect.poll(() => provider.getState().loading).toBe(false);
+  expect(map.getTerrainState().maximumMeters).toBe(42);
+  expect(load).toHaveBeenCalledTimes(5);
+});
+
+it('terrain provider ignores superseded results and aborts on terrain removal or map release', async () => {
+  using data = await createGlobeData();
+  using map = await data.createGlobeMap(
+    Object.assign(surface(), { height: 600 }) as unknown as HTMLCanvasElement,
+    { view: terrainView }
+  );
+  let finish!: (bytes: Uint8Array) => void;
+  const late = new Promise<Uint8Array>((resolve) => {
+    finish = resolve;
+  });
+  const signals: AbortSignal[] = [];
+  const start = () =>
+    map.createTerrainProvider({
+      ...terrainSource,
+      load: async (_, signal) => {
+        signals.push(signal);
+        return await late;
+      },
+    });
+  using first = start();
+  await expect.poll(() => signals.length).toBe(1);
+  expect(() =>
+    map.createTerrainProvider({
+      ...terrainSource,
+      verticalReference: 'local',
+      load: async () => null,
+    })
+  ).toThrow();
+  expect(signals[0].aborted).toBe(false);
+  using second = start();
+  await expect.poll(() => signals.length).toBe(2);
+  expect(signals[0].aborted).toBe(true);
+  first.release();
+  expect(map.getTerrainState().active).toBe(true);
+  map.setTerrain(null);
+  expect(signals[1].aborted).toBe(true);
+  expect(second.getState().disposed).toBe(true);
+  using last = start();
+  await expect.poll(() => signals.length).toBe(3);
+  map.release();
+  expect(signals[2].aborted).toBe(true);
+  finish(new TextEncoder().encode('42,42\n42,42'));
+  await new Promise<void>((done) => setTimeout(done, 0));
+  expect(last.getState()).toMatchObject({ disposed: true, loading: false });
+});
+
+it('terrain provider keeps the last admitted revision on failed preparation and releases all samples after retry', async () => {
+  const meter = createMeter(() => 0);
+  const { data, open } = await createGlobeDataRuntime(
+    { wasm: 'scalar' },
+    meter
+  );
+  const { map, core } = open(
+    Object.assign(surface(), { height: 600 }) as unknown as HTMLCanvasElement,
+    { stars: { enabled: false }, view: terrainView },
+    undefined
+  );
+  const call = meter.call;
+  // Registration validates a temporary scene first. Reject the subsequent
+  // application to the live view while keeping the old terrain committed.
+  let reject = false,
+    attempts = 0;
+  vi.spyOn(meter, 'call').mockImplementation(
+    <T>(name: string, operation: () => T): T =>
+      name === 'gm_terrain_prepared_apply' && reject && ++attempts % 2 === 0
+        ? (0 as T)
+        : call(name, operation)
+  );
+  try {
+    let height = 10;
+    using provider = map.createTerrainProvider({
+      ...terrainSource,
+      load: async () =>
+        new TextEncoder().encode(`${height},${height}\n${height},${height}`),
+    });
+    await expect.poll(() => provider.getState().loading).toBe(false);
+    expect(map.getTerrainState().maximumMeters).toBe(10);
+    height = 25;
+    reject = true;
+    provider.retry();
+    await expect.poll(() => provider.getState().loading).toBe(false);
+    expect(map.getTerrainState().maximumMeters).toBe(10);
+    expect(provider.getState().disposed).toBe(false);
+    expect(provider.getState().error).not.toBeNull();
+    reject = false;
+    provider.retry();
+    await expect.poll(() => provider.getState().loading).toBe(false);
+    expect(map.getTerrainState().maximumMeters).toBe(25);
+  } finally {
+    map.release();
+    data.release();
+  }
+  expect(core.getElevationMemory().currentBytes).toBe(0);
+  expect(core.getHeightGridMemory().descriptors).toBe(0);
+});
+
+it.each(['success', 'missing', 'failure', 'settle'] as const)(
+  'retries a refused %s report without fetching the result a second time',
+  async (operation) => {
+    const meter = createMeter(() => 0);
+    const { data, open } = await createGlobeDataRuntime(
+      { wasm: 'scalar' },
+      meter
+    );
+    const { map, core } = open(
+      Object.assign(surface(), { height: 600 }) as unknown as HTMLCanvasElement,
+      { stars: { enabled: false }, view: terrainView },
+      undefined
+    );
+    const call = meter.call;
+    let rejected = false;
+    vi.spyOn(meter, 'call').mockImplementation(
+      <T>(name: string, run: () => T): T => {
+        if (!rejected && name === 'gm_elevation_acquisition_' + operation) {
+          rejected = true;
+          return -7 as T;
+        }
+        return call(name, run);
+      }
+    );
+    const load = vi.fn(async () => {
+      if (operation === 'failure') throw new Error('offline');
+      if (operation === 'missing') return null;
+      return new TextEncoder().encode('42,42\n42,42');
+    });
+    try {
+      using terrain = map.createTerrainProvider({ ...terrainSource, load });
+      await expect.poll(() => terrain.getState().error).toContain('-7');
+      terrain.retry();
+      await expect.poll(() => terrain.getState().loading).toBe(false);
+      expect(load).toHaveBeenCalledTimes(1);
+      expect(terrain.getState()).toMatchObject({
+        noData: operation === 'missing' ? 1 : 0,
+        failed: operation === 'failure' ? 1 : 0,
+        error: operation === 'failure' ? 'offline' : null,
+      });
+      if (operation === 'success' || operation === 'settle')
+        expect(map.getTerrainState().maximumMeters).toBe(42);
+    } finally {
+      map.release();
+      data.release();
+    }
+    expect(core.getElevationMemory().currentBytes).toBe(0);
+    expect(core.getHeightGridMemory().descriptors).toBe(0);
+  }
+);
+
+it.each(['decode', 'publication'] as const)(
+  'preserves a replacement selected during %s and releases the old terrain',
+  async (phase) => {
+    const meter = createMeter(() => 0);
+    const { data, open } = await createGlobeDataRuntime(
+      { wasm: 'simd' },
+      meter
+    );
+    const { map, core } = open(
+      Object.assign(surface(), { height: 600 }) as unknown as HTMLCanvasElement,
+      { stars: { enabled: false }, view: terrainView },
+      undefined
+    );
+    const replace = () =>
+      map.createTerrainProvider({
+        ...terrainSource,
+        sourceId: 'new',
+        load: async () => new TextEncoder().encode('17,17\n17,17'),
+      });
+    const call = meter.call;
+    vi.spyOn(meter, 'call').mockImplementation(
+      <T>(name: string, run: () => T): T => {
+        if (phase === 'decode' && name === 'gm_elevation_png_parse_step')
+          queueMicrotask(replace);
+        return call(name, run);
+      }
+    );
+    const terrain = map.observeTerrain();
+    if (phase === 'publication')
+      terrain.subscribe(() => {
+        if (terrain.getSnapshot().maximumMeters === 42) replace();
+      });
+    try {
+      using original = map.createTerrainProvider({
+        ...terrainSource,
+        encoding: 'terrarium',
+        load: async () =>
+          new Uint8Array(
+            Buffer.from(
+              'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGNo0GIAIgYIBQAUpgKpj+SdUgAAAABJRU5ErkJggg==',
+              'base64'
+            )
+          ),
+      });
+      await expect.poll(() => original.getState().disposed).toBe(true);
+      original.release();
+      await expect.poll(() => map.getTerrainState().maximumMeters).toBe(17);
+      expect(map.getTerrainState().sourceId).toBe('new');
+    } finally {
+      map.release();
+      data.release();
+    }
+    await expect.poll(() => core.getElevationMemory().currentBytes).toBe(0);
+    expect(core.getHeightGridMemory().descriptors).toBe(0);
+  }
+);

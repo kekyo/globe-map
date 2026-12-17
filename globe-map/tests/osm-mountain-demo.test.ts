@@ -84,7 +84,8 @@ it('opens four mountain views with local relief, then follows the camera with wo
       body: world,
     });
   });
-  let online = false;
+  let online = false,
+    offline = false;
   await context.route(
     'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/**',
     async (route) => {
@@ -92,7 +93,7 @@ it('opens four mountain views with local relief, then follows the camera with wo
       await route.fulfill(
         online
           ? { contentType: 'image/png', body: height, headers }
-          : { status: 204, headers }
+          : { status: offline ? 503 : 204, headers }
       );
     }
   );
@@ -132,6 +133,24 @@ it('opens four mountain views with local relief, then follows the camera with wo
   expect(await snapshot()).not.toContain('Mapzen terrain · credits');
   expect(local.size).toBe(0);
   expect(addresses).toHaveLength(0);
+  // Hold one overview request across the move to Fuji. Returning 204 or a
+  // network error here would let the loader finish without testing cancellation.
+  await call('browser_evaluate', {
+    function: `() => {
+      const fetch = window.fetch.bind(window);
+      window.fetch = async (url, init) => {
+        if (!String(url).includes('elevation-tiles-prod')) return await fetch(url, init);
+        window.fetch = fetch;
+        window.overview = init.signal;
+        return await new Promise((_, reject) =>
+          init.signal.addEventListener('abort', () => reject(init.signal.reason)));
+      };
+    }`,
+  });
+  await call('browser_click', { target: '#terrain-heights' });
+  await expect
+    .poll(() => addresses.some((path) => Number(path.split('/')[3]) < 8))
+    .toBe(true);
   const pickCenter = async () => {
     await call('browser_mouse_click_xy', { x: 440, y: 265 });
     const result = await call('browser_evaluate', {
@@ -167,6 +186,10 @@ it('opens four mountain views with local relief, then follows the camera with wo
     });
     expect(await snapshot()).toContain('checkbox "Show terrain" [checked]');
     if (mountain === 'fuji') {
+      const cancelled = await call('browser_evaluate', {
+        function: '() => window.overview.aborted',
+      });
+      expect(cancelled.find((c) => c.type === 'text')!.text).toContain('true');
       await call('browser_click', { target: '#terrain-attribution summary' });
       const credits = await snapshot();
       expect(credits).toContain('link "Terrain Tiles on AWS"');
@@ -267,6 +290,13 @@ it('opens four mountain views with local relief, then follows the camera with wo
   expect(await snapshot()).toContain('Click or tap to inspect a location.');
   expect(await snapshot()).not.toContain('Mapzen terrain · credits');
   await expect.poll(inspect).toBe(0);
+  offline = true;
+  await call('browser_click', { target: '#terrain-heights' });
+  await expect
+    .poll(async () => await snapshot())
+    .toContain('Some terrain could not be loaded');
+  await call('browser_click', { target: '#terrain-heights' });
+  offline = false;
   online = true;
   // Keep the same terrain active across the flight, mixing the local summit with remote overview tiles.
   await call('browser_select_option', {

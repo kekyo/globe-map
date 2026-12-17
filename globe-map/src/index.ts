@@ -357,3 +357,9 @@ export type {
   MvtIconLayer,
   MvtIconLayerOptions,
 } from './mvt-types.ts';
+
+export type {
+  TerrainProvider,
+  TerrainProviderOptions,
+  TerrainProviderState,
+} from './terrain-provider.ts';
