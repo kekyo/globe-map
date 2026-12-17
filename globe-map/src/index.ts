@@ -15,6 +15,7 @@ export const createGlobeData = async (
 ): Promise<GlobeData> =>
   (await createGlobeDataRuntime(options, undefined)).data;
 export type { GlobeData, GlobeDataOptions, GlobeDataEvents } from './types.ts';
+export { convertGeoJson, type GeoJsonConversion } from './geo-json.ts';
 export { combinePointTimelines } from './point-timeline-queries.ts';
 export {
   getTimelineTiles,

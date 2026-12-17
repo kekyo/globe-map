@@ -2094,3 +2094,61 @@ it('renders many visible instances and updates or removes their stable IDs in ba
   });
   expect(screenshot.isError, JSON.stringify(screenshot)).not.toBe(true);
 });
+
+it('shows a GeoJSON icon, road, building and open courtyard in the same frame', async () => {
+  await client.callTool({
+    name: 'browser_navigate',
+    arguments: { url: origin + '/tests/browser.html' },
+  });
+  const output = await client.callTool({
+    name: 'browser_evaluate',
+    arguments: {
+      function: `async()=>{
+      const {convertGeoJson}=await import('/src/index.ts');
+      const {data,points}=await convertGeoJson({
+        type:'GeometryCollection',geometries:[
+          {type:'Point',coordinates:[0,2]},
+          {type:'LineString',coordinates:[[-3,-2],[3,-2]]},
+          {type:'Polygon',coordinates:[
+            [[-3,-3],[3,-3],[3,3],[-3,3],[-3,-3]],
+            [[-1,-1],[-1,1],[1,1],[1,-1],[-1,-1]],
+          ]},
+        ],
+      });
+      const map=await harness.mount({view:{lng:0,lat:0,z:1300000,bearing:0,pitch:0},lighting:{mode:'none'}});
+      map.setGroundColor('#112233');
+      const image=await harness.whiteIcon();
+      const source=map.data.addSource({id:'district',type:'vector'});
+      source.replaceGeometry(data,points);
+      map.addLayer({id:'building',source,type:'fill',paint:{color:'#00cc77'}});
+      const road=map.addLayer({id:'road',source,type:'line',paint:{lines:'lines',width:10,color:'#ff0000'}});
+      map.addLayer({id:'stop',source,type:'icons',style:{image,width:20,height:20,anchor:[.5,.5]}});
+      const sample=async()=>await new Promise(resolve=>{
+        const off=map.on('idle',()=>{
+          off();
+          resolve(harness.sample([[0,2],[0,-2],[2,0],[0,0]].map(([lng,lat])=>{
+            const {x,y}=map.project({lng,lat});
+            return [x,y];
+          })));
+        });
+      });
+      const visible=await sample();
+      road.setState({visible:false});
+      const hidden=await sample();
+      map.release();
+      map.data.release();
+      return {visible,hidden};
+    }`,
+    },
+  });
+  expect(output.isError, JSON.stringify(output)).not.toBe(true);
+  const text = (output.content as { text: string }[])[0].text;
+  const icon = [255, 255, 255, 255],
+    road = [255, 0, 0, 255],
+    wall = [0, 204, 119, 255],
+    ground = [17, 34, 51, 255];
+  expect(JSON.parse(text.split('### Result\n')[1].split('\n###')[0])).toEqual({
+    visible: [icon, road, wall, ground],
+    hidden: [icon, wall, wall, ground],
+  });
+});
