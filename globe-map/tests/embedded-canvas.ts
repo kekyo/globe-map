@@ -12,7 +12,13 @@ const initial = { pitch: 0, lng: 20, lat: 30, z: 12_000_000, bearing: 25 };
 const data = await createGlobeData();
 const map = await data.createGlobeMap(canvas, { view: initial });
 const other = await data.createGlobeMap(otherCanvas, { view: initial });
-const controls = attachPointerControls(map, canvas);
+const controls = attachPointerControls(
+  map,
+  canvas,
+  new URLSearchParams(location.search).has('cooperative')
+    ? { touch: { mode: 'cooperative' } }
+    : {}
+);
 const otherControls = attachPointerControls(other, otherCanvas);
 let pointerId = 0;
 let clicks = 0;

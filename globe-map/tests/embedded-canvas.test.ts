@@ -4,6 +4,8 @@
 // https://github.com/kekyo/globe-map
 
 import { afterAll, beforeAll, expect, it } from 'vitest';
+import { chromium } from 'playwright';
+import type { GlobeView } from '../src/types.ts';
 import { createServer } from 'vite';
 import type { ViteDevServer } from 'vite';
 import { createConnection } from '@playwright/mcp';
@@ -357,4 +359,77 @@ it('automatically follows parent resizing and accepts gestures after the canvas 
   await call('browser_take_screenshot', {
     filename: 'artifacts/embedded-resized.png',
   });
+});
+
+it('lets the browser scroll with one finger and isolates two-finger gestures on embedded maps', async () => {
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROMIUM_PATH,
+    args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+  });
+  try {
+    const context = await browser.newContext({
+      hasTouch: true,
+      viewport: { width: 1080, height: 700 },
+    });
+    const page = await context.newPage();
+    await page.goto(
+      vite.resolvedUrls!.local[0] + 'tests/embedded-canvas.html?cooperative'
+    );
+    await page.waitForFunction('!!window.embedded');
+    const session = await context.newCDPSession(page);
+    const send = async (
+      type: 'touchStart' | 'touchMove' | 'touchEnd',
+      ...positions: [number, number][]
+    ) => {
+      await session.send('Input.dispatchTouchEvent', {
+        type,
+        touchPoints: positions.map(([x, y], i) => ({ x, y, id: i + 1 })),
+      });
+      await page.evaluate(() => new Promise(requestAnimationFrame));
+    };
+    const read = () => page.evaluate<GlobeView>('embedded.map.getView()');
+    const before = await read();
+    await page.evaluate(
+      `embedded.canvas.addEventListener('pointercancel',()=>window.cancelled=true);document.addEventListener('scrollend',()=>window.scrolled=true)`
+    );
+    await send('touchStart', [400, 400]);
+    await send('touchMove', [400, 390]);
+    await send('touchMove', [400, 350]);
+    await page.waitForFunction('scrollY>0 && window.cancelled');
+    await send('touchStart', [400, 350], [510, 350]);
+    await send('touchMove', [360, 300], [560, 300]);
+    await send('touchEnd');
+    expect(await read()).toEqual(before);
+    // Start a fresh gesture after the browser has finished its scroll.
+    await page.waitForFunction('window.scrolled');
+    await page.evaluate(() => scrollTo(0, 0));
+    await send('touchStart', [350, 340], [470, 340]);
+    await send('touchMove', [350, 300], [470, 300]);
+    const pan = await read();
+    expect(pan.lat).not.toBe(before.lat);
+    expect(pan.pitch).toBe(0);
+    expect(pan.bearing).toBe(before.bearing);
+    await send('touchMove', [290, 300], [530, 300]);
+    expect((await read()).z).toBeCloseTo(before.z / 2, 2);
+    await send('touchMove', [330, 240], [490, 360]);
+    expect((await read()).bearing).toBeCloseTo(before.bearing - 21.8699, 2);
+    await send('touchEnd');
+    expect(await page.evaluate(() => scrollY)).toBe(0);
+    expect(await page.evaluate('embedded.other.getView()')).toEqual(before);
+    await send('touchStart', [65, 10]);
+    await send('touchEnd');
+    await page.waitForFunction('embedded.clicks===1');
+    await send('touchStart', [850, 250]);
+    await send('touchMove', [890, 250]);
+    await send('touchEnd');
+    expect(await page.evaluate('embedded.other.getView().lng')).not.toBe(
+      before.lng
+    );
+    await page.evaluate('embedded.controls.release()');
+    expect(
+      await page.evaluate('getComputedStyle(embedded.canvas).touchAction')
+    ).toBe('auto');
+  } finally {
+    await browser.close();
+  }
 });

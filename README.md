@@ -202,6 +202,11 @@ globe-map builds on [maplibre-gl-layers](https://github.com/kekyo/maplibre-gl-la
 
 ## History
 
+- 0.6.0
+  - Expanded [touch controls](./docs/en/view-and-controls.md#touch-gestures) in `attachPointerControls` and React's `GlobeView`. Drag with one finger to pan, pinch to zoom, or slide two fingers up or down to tilt.
+  - Added two-finger rotation. To prevent accidental turns while pinching, the map ignores the first 15° of a twist by default. Set `touch.rotationThreshold` to change this angle.
+  - Added [`cooperative` mode](./docs/en/view-and-controls.md#scrolling-the-page) for embedded maps. Use one finger to scroll the page and two fingers to pan the map.
+  - Added double-tap zoom and a `touch.onTap` callback for single taps. You can now tap a location in the OpenStreetMap demo or an arrow in the Many icons demo to select it.
 - 0.5.0
   - Translated the README, tutorial, API guides, and rendering performance reports into eight more languages, bringing the total to ten.
   - Published the [Many icons demo guide](./examples/many-icons/README.md) in English, covering the controls and performance measurements.

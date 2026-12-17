@@ -3,7 +3,7 @@
 // Under MIT
 // https://github.com/kekyo/globe-map
 
-import { createGlobeData, type Attribution } from 'globe-map';
+import { createGlobeData, type Attribution, type ScreenPoint } from 'globe-map';
 import { attachPointerControls } from 'globe-map/controls';
 import { version } from './generated/packageMetadata.ts';
 import { createMountainTerrain, mountains } from './mountain-terrain.ts';
@@ -146,8 +146,6 @@ tileType.addEventListener('change', showTiles);
 buildingOptions.addEventListener('change', updateLighting);
 showTiles();
 
-// Enable mouse interactions
-const controls = attachPointerControls(map, canvas);
 const listeners = new AbortController();
 const events = { signal: listeners.signal };
 const relief = document.querySelector<HTMLInputElement>('#terrain-heights')!;
@@ -239,12 +237,14 @@ station.addEventListener(
   events
 );
 
-const inspect = (event: PointerEvent) => {
+const pointerPosition = (event: PointerEvent): ScreenPoint => {
   const rect = canvas.getBoundingClientRect();
-  const point = {
+  return {
     x: ((event.clientX - rect.left) * canvas.clientWidth) / rect.width,
     y: ((event.clientY - rect.top) * canvas.clientHeight) / rect.height,
   };
+};
+const inspect = (point: ScreenPoint) => {
   const hit = tileType.value !== 'raster' && vectorLayer.pickBuilding(point);
   if (hit) {
     const feature = map
@@ -281,6 +281,10 @@ const inspect = (event: PointerEvent) => {
     ? `Longitude ${at.lng.toFixed(5)}°\nLatitude ${at.lat.toFixed(5)}°\nSurface height ${at.z.toFixed(1)} m`
     : 'Space (no surface)';
 };
+// Enable mouse interactions and wait for confirmed single taps before picking.
+const controls = attachPointerControls(map, canvas, {
+  touch: { onTap: inspect },
+});
 let press: { id: number; x: number; y: number; dragged: boolean } | undefined;
 const track = (event: PointerEvent) => {
   if (
@@ -292,7 +296,7 @@ const track = (event: PointerEvent) => {
 canvas.addEventListener(
   'pointerdown',
   (event) => {
-    if (event.isPrimary && event.button === 0)
+    if (event.pointerType !== 'touch' && event.isPrimary && event.button === 0)
       press = {
         id: event.pointerId,
         x: event.clientX,
@@ -315,7 +319,7 @@ canvas.addEventListener(
   (event) => {
     if (press?.id !== event.pointerId) return;
     track(event);
-    if (!press.dragged) inspect(event);
+    if (!press.dragged) inspect(pointerPosition(event));
     press = undefined;
   },
   { ...events, capture: true }

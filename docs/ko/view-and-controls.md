@@ -47,12 +47,42 @@ React의 `GlobeView`는 동일한 설정을 `controls` 속성에 전달할 수 �
 
 인터랙션을 일시적으로 멈추려면 `attachPointerControls`가 반환한 `controls.release()`를 호출합니다. 다른 컴포넌트에서의 `setView` 나 `zoomTo`는 계속 사용할 수 있습니다. 포인터 조작을 재개하려면 동일한 캔버스에 다시 `attachPointerControls`를 호출합니다.
 
+### 터치 제스처
+
+`attachPointerControls(map, canvas)`의 기본 모드는 `direct`입니다. 한 손가락으로 지도를 끌다가 빠르게 떼면 지도가 잠시 더 움직입니다. 두 손가락을 대면 두 손가락의 중점 아래에 있는 지표면을 잡을 수 있습니다.
+
+- 두 손가락을 벌리면 확대되고 오므리면 축소됩니다. 확대·축소하거나 회전하면서 중점을 움직이면 지도도 함께 이동합니다.
+- 처음부터 두 손가락을 나란히 위로 움직이면 시선이 지평선을 향하고, 아래로 움직이면 다시 수직으로 내려다봅니다. 기울기를 조절하다가 다른 동작으로 바꾸려면 손가락을 뗐다가 다시 대세요.
+- 두 손가락을 15° 넘게 돌리면 초과한 각도만큼 지도가 회전합니다. 20° 돌리면 지도가 5° 회전하고, 이후에는 반대 방향으로 조금씩 조정할 수 있습니다. 손가락 사이가 48 CSS 픽셀 미만이면 회전을 잠시 멈추고, 손가락을 떼면 회전이 끝납니다.
+
+`touch.rotationThreshold`에 회전을 시작할 각도를 도 단위로 0 이상 지정합니다. `touch.rotate`, `touch.zoom`, `touch.pitch`를 각각 `false`로 설정하면 회전, 두 손가락 확대·축소, 기울기 조절을 개별적으로 끌 수 있습니다.
+
+### 페이지 스크롤
+
+긴 페이지에서는 지도마다 `cooperative`를 선택할 수 있습니다. 한 손가락으로 페이지를 위아래로 스크롤합니다. 지도를 이동하려면 스크롤이 시작되기 전에 두 손가락을 대세요. [브라우저에서 스크롤이 이미 시작됐다면](https://www.w3.org/TR/pointerevents3/#determining-supported-direct-manipulation-behavior) 손가락을 뗐다가 다시 대세요. 이 모드에서는 지도를 위아래로 이동할 수 있도록 기울기 조절이 기본적으로 꺼져 있습니다. `pitch: true`로 켤 수 있습니다.
+
+다음 예제는 탭한 위치의 지표면을 조회합니다. `onTap`은 캔버스 콘텐츠 영역의 왼쪽 위를 원점으로 하는 CSS 픽셀 좌표를 받습니다.
+
+```ts
+const controls = attachPointerControls(map, canvas, {
+  touch: {
+    mode: 'cooperative',
+    onTap: point => console.log(map.pickSurface(point)),
+  },
+});
+```
+
+두 번 탭한 시간 간격이 300ms 이내이고 위치 차이가 24 CSS 픽셀 이내이면 두 번째 탭 위치를 중심으로 고도를 절반으로 낮춥니다. 최저 고도와 카메라 보간 설정은 `zoomBy`와 같습니다.
+
+탭할 때 손가락이 4 CSS 픽셀까지 움직여도 지도는 움직이지 않습니다. 한 번 탭하면 더블 탭 대기 시간이 지난 후 `onTap`이 한 번 호출됩니다. 더블 탭, 드래그, 두 손가락 조작에는 호출되지 않습니다. `doubleTapZoom: false`로 더블 탭 확대를 끄면 탭한 손가락을 떼는 즉시 알림을 받습니다.
+
 ## 클릭한 지점 확인하기
 
 `pickSurface`는 화면상의 위치에서 렌더링된 지표면의 경도·위도·고도를 반환합니다. 우주나 캔버스 바깥을 가리키면 `null`을 반환합니다. 다음 예시는 테두리선, 내부 여백, CSS 변형이 없는 캔버스에서 사용할 수 있습니다.
 
 ```ts
 canvas.addEventListener('click', (event) => {
+  if (event.pointerType === 'touch') return; // 터치 선택은 onTap에서 처리합니다.
   const rect = canvas.getBoundingClientRect();
   const ground = map.pickSurface({
     x: event.clientX - rect.left,

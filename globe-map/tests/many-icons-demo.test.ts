@@ -44,6 +44,7 @@ it('moves an arrow, follows its interpolated position, and retains its companion
   });
   onTestFinished(() => browser.close());
   const context = await browser.newContext({
+    hasTouch: true,
     viewport: { width: 960, height: 540 },
     recordVideo: { dir, size: { width: 960, height: 540 } },
   });
@@ -299,7 +300,22 @@ it('moves an arrow, follows its interpolated position, and retains its companion
     function:
       "()=>Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Clear').click()",
   });
-  await wait('Click an arrow');
+  await wait('Click or tap an arrow');
+  const touch = await context.newCDPSession(page);
+  await touch.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [{ id: 1, x: 480, y: 270 }],
+  });
+  await touch.send('Input.dispatchTouchEvent', {
+    type: 'touchEnd',
+    touchPoints: [],
+  });
+  await wait('Point 0');
+  await call('browser_evaluate', {
+    function:
+      "()=>Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Clear').click()",
+  });
+  await wait('Click or tap an arrow');
   await call('browser_mouse_click_xy', { x: 480, y: 270 });
   await wait('Point 0');
   await call('browser_evaluate', {

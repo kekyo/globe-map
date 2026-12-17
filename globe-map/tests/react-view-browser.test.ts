@@ -4,6 +4,7 @@
 // https://github.com/kekyo/globe-map
 
 import { afterAll, beforeAll, expect, it } from 'vitest';
+import { chromium } from 'playwright';
 import { createServer, type ViteDevServer } from 'vite';
 import { createConnection } from '@playwright/mcp';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -247,4 +248,88 @@ it('keeps one receiver for sibling views, scopes displayed heights and playback,
     if (borrowedFleet.getSource('vehicles').getPoint('car').lng !== -12) throw Error('Borrowed dataset lost');
     borrowedFleet.release();
   }`);
+});
+
+it('preserves active touches across equal React settings and applies updated callbacks', async () => {
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROMIUM_PATH,
+    args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+  });
+  try {
+    const context = await browser.newContext({
+      hasTouch: true,
+      viewport: { width: 800, height: 600 },
+    });
+    const page = await context.newPage();
+    await page.goto(vite.resolvedUrls!.local[0] + 'tests/react-view.html');
+    await page.waitForFunction(
+      'window.scene?.maps.detail && scene.maps.overview'
+    );
+    await page.evaluate(
+      `window.surface=document.querySelector('canvas[aria-label=detail]')`
+    );
+    expect(await page.evaluate('surface.style.touchAction')).toBe('none');
+    expect(
+      await page.evaluate(
+        "document.querySelector('canvas[aria-label=overview]').style.touchAction"
+      )
+    ).toBe('');
+    const frame = async () =>
+      await page.evaluate(() => new Promise(requestAnimationFrame));
+    await page.evaluate(`window.taps=[];
+      window.configure=value=>scene.controls({touch:{mode:'cooperative',rotate:false,doubleTapZoom:false,onTap:p=>taps.push([value,p])}});
+      configure(1)`);
+    await frame();
+    expect(await page.evaluate('surface.style.touchAction')).toBe('pan-y');
+    const [left, top] = await page.evaluate<number[]>(
+      '[surface.getBoundingClientRect().left,surface.getBoundingClientRect().top]'
+    );
+    const session = await context.newCDPSession(page);
+    const send = async (
+      type: 'touchStart' | 'touchMove' | 'touchEnd',
+      ...points: [number, number][]
+    ) => {
+      await session.send('Input.dispatchTouchEvent', {
+        type,
+        touchPoints: points.map(([x, y], i) => ({
+          x: x + left,
+          y: y + top,
+          id: i + 1,
+        })),
+      });
+      await frame();
+    };
+    await send('touchStart', [60, 75], [140, 75]);
+    await page.evaluate('configure(2)');
+    await frame();
+    await send('touchMove', [36, 27], [164, 123]);
+    await send('touchEnd');
+    expect(await page.evaluate('scene.maps.detail.getView()')).toMatchObject({
+      bearing: 0,
+      z: 400000,
+    });
+    await send('touchStart', [80, 60]);
+    await send('touchEnd');
+    expect(await page.evaluate('taps')).toEqual([[2, { x: 80, y: 60 }]]);
+    await page.evaluate(
+      'scene.controls({touch:{rotationThreshold:10,zoom:false,pitch:false}})'
+    );
+    await frame();
+    expect(await page.evaluate('surface.style.touchAction')).toBe('none');
+    await send('touchStart', [60, 75], [140, 75]);
+    await send('touchMove', [36, 27], [164, 123]);
+    await send('touchEnd');
+    expect(await page.evaluate('scene.maps.detail.getView().z')).toBe(400000);
+    expect(
+      await page.evaluate('scene.maps.detail.getView().bearing')
+    ).toBeCloseTo(-26.8699, 2);
+    await send('touchStart', [80, 60]);
+    await page.evaluate('scene.controls(false)');
+    await frame();
+    await send('touchEnd');
+    expect(await page.evaluate('surface.style.touchAction')).toBe('');
+    expect(await page.evaluate('taps.length')).toBe(1);
+  } finally {
+    await browser.close();
+  }
 });

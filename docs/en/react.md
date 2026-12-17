@@ -4,7 +4,7 @@ Import two components from `globe-map/react` in your React app. `GlobeDataProvid
 
 ## Add a map to a page
 
-Place this component on a page to display a globe centered on Japan. `GlobeDataProvider` prepares the data, and `controls` enables drag and wheel gestures. Set the height in CSS.
+Place this component on a page to display a globe centered on Japan. `GlobeDataProvider` prepares the data, and `controls` enables drag, wheel and touch gestures. Set the height in CSS.
 
 ```tsx
 import { GlobeDataProvider, GlobeView } from 'globe-map/react';
@@ -20,6 +20,14 @@ export const MapPanel = () => (
   </GlobeDataProvider>
 );
 ```
+
+Omit `controls` or set it to `false` for a display-only map. With `controls={true}`, one finger pans the map. To scroll the page vertically with one finger over the map, replace `controls` in the example above with this prop.
+
+```tsx
+controls={{ touch: { mode: 'cooperative', rotate: false } }}
+```
+
+This enables two-finger pan and pinch zoom with rotation and tilt disabled. Pass a function to `touch.onTap` to select a location. `GlobeView` accepts the [same settings as `attachPointerControls`](./view-and-controls.md#touch-gestures).
 
 ## Prepare and display map data
 
@@ -96,7 +104,7 @@ Two views under one provider share sources while keeping their own camera settin
 This example puts a globe centered on Tokyo and an overview of the world on the same page.
 
 Import `GlobeView` from `globe-map/react`.
-The Tokyo view has `controls` enabled, so you can drag and scroll to move the camera.
+The Tokyo view has `controls` enabled, so you can move the camera with drag, wheel and touch gestures.
 Scrolling the wheel over the overview scrolls the page. You can toggle `controls` while the map is on screen.
 
 ```tsx

@@ -47,12 +47,42 @@ React の `GlobeView` では同じ設定を `controls` プロパティに渡せ�
 
 インタラクションを一時的に止めるには、`attachPointerControls` が返した `controls.release()` を呼びます。ほかの部品からの `setView` や `zoomTo` は引き続き使えます。ポインター操作を再開するときは同じキャンバスに改めて `attachPointerControls` を呼びます。
 
+### 指で地図を動かす
+
+`attachPointerControls(map, canvas)` の既定のタッチ操作は `direct` です。1本指で地図を動かし、素早く離すと短く滑ります。2本の指を置くと、指の中点にある地表をつかめます。
+
+- 指の間隔を広げると拡大し、狭めると縮小します。中点を移動しながら拡大・縮小や回転ができます。
+- 最初に2本の指を揃えて上へ動かすと地平線の方向へ傾き、下へ動かすと真下に戻ります。傾きの調整から別の操作に移るには、いったん指を離します。
+- ひねりが15°を超えると、超えた分だけ回転します。20°ひねると地図は5°回り、その後は小さな逆向きの動きにも追従します。指の間隔が48 CSS ピクセル未満の間は回転を休止し、指を離すと回転が止まります。
+
+`touch.rotationThreshold` には回転を始める角度を0以上の度数で指定します。`touch.rotate`、`touch.zoom`、`touch.pitch` をそれぞれ `false` にすると、回転、指の開閉によるズーム、傾きを個別に無効にできます。
+
+### ページをスクロールしながら地図を使う
+
+縦に長いページでは、地図ごとに `cooperative` を選べます。1本指でページを縦にスクロールし、地図を動かすときはスクロールが始まる前に2本の指を置きます。[ブラウザがスクロールを始めた後](https://www.w3.org/TR/pointerevents3/#determining-supported-direct-manipulation-behavior)は、指を置き直してください。上下にも地図を動かせるよう、このモードでは傾きが既定で無効です。`pitch: true` で有効にできます。
+
+次の例ではタップした地点の地表を調べます。`onTap` が受け取る位置は、キャンバスの描画領域の左上を原点とする CSS ピクセル座標です。
+
+```ts
+const controls = attachPointerControls(map, canvas, {
+  touch: {
+    mode: 'cooperative',
+    onTap: point => console.log(map.pickSurface(point)),
+  },
+});
+```
+
+2回のタップの間隔が300 ミリ秒以内で、位置の差が24 CSS ピクセル以内なら、2回目の位置を中心に高度を半分にします。最低高度とカメラ補間の設定は `zoomBy` と同じです。
+
+タップ中に指が4 CSS ピクセルまで動いても、地図は動きません。1回だけタップすると、ダブルタップの判定後に `onTap` が一度だけ呼ばれます。ダブルタップ、ドラッグ、2本指の操作では呼ばれません。`doubleTapZoom: false` でダブルタップによる拡大を無効にすると、タップした指を離した時点で通知を受け取れます。
+
 ## クリックした地点を調べる
 
 `pickSurface` は画面上の位置から、描画されている地表の経度・緯度・高さを返します。宇宙やキャンバスの外を指すと `null` を返します。次の例は、枠線、内側の余白、CSS 変形のないキャンバスで使えます。
 
 ```ts
 canvas.addEventListener('click', (event) => {
+  if (event.pointerType === 'touch') return; // タッチでの選択は onTap で扱う。
   const rect = canvas.getBoundingClientRect();
   const ground = map.pickSurface({
     x: event.clientX - rect.left,

@@ -36,6 +36,7 @@ it('zooms and switches between credited raster and Shortbread tiles in the OSM d
   });
   onTestFinished(() => browser.close());
   const context = await browser.newContext({
+    hasTouch: true,
     viewport: { width: 720, height: 460 },
   });
   const tile = await sharp({
@@ -185,7 +186,41 @@ it('zooms and switches between credited raster and Shortbread tiles in the OSM d
   };
   await expect.poll(() => hasTileAt(360, 230)).toBe(true);
   expect(await hasTileAt(590, 230)).toBe(false);
+  const page = context.pages()[0],
+    touch = await context.newCDPSession(page);
+  const location = () =>
+    page.evaluate(
+      () => document.querySelector<HTMLOutputElement>('#selection')!.value
+    );
+  const prompt = await location();
+  // Keep the primary contact fixed and return to the same view before lifting.
+  for (const [i, x] of [460, 510, 460].entries()) {
+    await touch.send('Input.dispatchTouchEvent', {
+      type: i ? 'touchMove' : 'touchStart',
+      touchPoints: [
+        { id: 1, x: 360, y: 230 },
+        { id: 2, x, y: 230 },
+      ],
+    });
+    await page.evaluate(() => new Promise(requestAnimationFrame));
+  }
+  await touch.send('Input.dispatchTouchEvent', {
+    type: 'touchEnd',
+    touchPoints: [],
+  });
+  expect(await location()).toBe(prompt);
+  await touch.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [{ id: 1, x: 395, y: 230 }],
+  });
+  await touch.send('Input.dispatchTouchEvent', {
+    type: 'touchEnd',
+    touchPoints: [],
+  });
+  await expect.poll(location).toContain('Surface height');
+  const tapped = await location();
   await call('browser_mouse_click_xy', { x: 360, y: 230 });
+  expect(await location()).not.toBe(tapped);
   const selection = () =>
     call('browser_evaluate', {
       function: "() => document.querySelector('#selection')?.textContent",

@@ -110,6 +110,13 @@ double *gm_camera_unproject(GmCamera *camera, double x, double y);
  * Uses the center scale when either endpoint is outside the sphere or viewport.
  * @return Borrowed five-double view. */
 double *gm_camera_pan(GmCamera *camera, double dx, double dy, double x, double y);
+/** Move a surface point while changing altitude and orientation in one solve.
+ * @param camera Camera. @param altitude Target height in metres.
+ * @param bearing Target heading in degrees. @param pitch Target degrees from nadir.
+ * @param x Initial CSS x. @param y Initial CSS y. @param to_x Final CSS x. @param to_y Final CSS y.
+ * @return Borrowed five-double view, including terrain height correction. */
+double *gm_camera_transform(GmCamera *camera, double altitude, double bearing, double pitch,
+                            double x, double y, double to_x, double to_y);
 /** Orient the camera while dragging a picked surface point.
  * @param camera Camera. @param bearing Target heading in degrees. @param pitch Target degrees from nadir.
  * @param x Starting CSS x. @param y Starting CSS y. @param to_x Destination CSS x. @param to_y Destination CSS y.

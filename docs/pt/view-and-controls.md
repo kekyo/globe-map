@@ -47,12 +47,42 @@ No `GlobeView` do React, a mesma configuração pode ser passada para a propried
 
 Para interromper temporariamente as interações, chame `controls.release()` retornado por `attachPointerControls`. Chamadas de `setView` ou `zoomTo` de outros componentes continuam funcionando. Para reiniciar as operações de ponteiro, chame novamente `attachPointerControls` no mesmo canvas.
 
+### Gestos de toque
+
+O modo padrão de `attachPointerControls(map, canvas)` é `direct`. Arraste com um dedo para mover o mapa. Se tirar o dedo durante um movimento rápido, o mapa continua se movendo por um instante. Com dois dedos, você segura o ponto da superfície que fica entre eles.
+
+- Afaste os dedos para aproximar a imagem e junte-os para afastá-la. Mova o ponto médio para deslocar o mapa enquanto altera o zoom ou gira.
+- Para inclinar a câmera, comece deslizando os dois dedos juntos para cima, em direção ao horizonte, ou para baixo, para voltar à vista vertical. Levante os dedos antes de passar da inclinação para outro gesto.
+- O mapa gira apenas o que exceder 15°. Um giro de 20° move o mapa em 5°. A partir daí, é possível fazer pequenos ajustes no sentido contrário. A rotação é suspensa quando a distância entre os dedos fica abaixo de 48 pixels CSS e para ao soltar.
+
+Defina `touch.rotationThreshold` como um ângulo em graus maior ou igual a zero. Defina `touch.rotate`, `touch.zoom` ou `touch.pitch` como `false` para desativar separadamente a rotação, o zoom com dois dedos ou a inclinação.
+
+### Rolagem da página
+
+Em uma página longa, você pode escolher `cooperative` para cada mapa. Deslize um dedo na vertical para rolar a página. Para mover o mapa, encoste os dois dedos antes que a página comece a rolar. [Se o navegador já iniciou a rolagem](https://www.w3.org/TR/pointerevents3/#determining-supported-direct-manipulation-behavior), levante os dedos e toque de novo. A inclinação fica desativada por padrão nesse modo para permitir o movimento vertical do mapa. Use `pitch: true` para ativá-la.
+
+Este exemplo consulta a superfície no local do toque. `onTap` recebe as coordenadas em pixels CSS a partir do canto superior esquerdo da área de conteúdo do canvas.
+
+```ts
+const controls = attachPointerControls(map, canvas, {
+  touch: {
+    mode: 'cooperative',
+    onTap: point => console.log(map.pickSurface(point)),
+  },
+});
+```
+
+Dois toques com intervalo de até 300 ms e distância de até 24 pixels CSS reduzem a altitude pela metade em torno do segundo toque. A altitude mínima e a interpolação da câmera seguem as configurações de `zoomBy`.
+
+O dedo pode se mover até 4 pixels CSS durante um toque sem mover o mapa. Um toque simples chama `onTap` uma vez após o prazo para o toque duplo. Toques duplos, arrastos e gestos com dois dedos não acionam a função. Use `doubleTapZoom: false` para desativar o zoom por toque duplo e receber a notificação de cada toque ao levantar o dedo.
+
 ## Consultar um ponto ao clicar
 
 `pickSurface` retorna a longitude, latitude e altitude da superfície renderizada a partir de uma posição na tela. Retorna `null` se apontar para o espaço ou fora do canvas. O próximo exemplo pode ser usado em um canvas sem bordas, margens internas ou transformações CSS.
 
 ```ts
 canvas.addEventListener('click', (event) => {
+  if (event.pointerType === 'touch') return; // Trate a seleção por toque em onTap.
   const rect = canvas.getBoundingClientRect();
   const ground = map.pickSurface({
     x: event.clientX - rect.left,

@@ -40,6 +40,6 @@ const stop = layers.subscribe(showLayers);
 | मॉड्यूल | मुख्य सार्वजनिक API |
 | --- | --- |
 | `globe-map` | भौगोलिक डेटा बनाने वाला `createGlobeData`, ऊंचाई के ग्रिड और पुनर्जनन समय को संभालने वाले फ़ंक्शन, `GlobeMap` और `PointInput` जैसे TypeScript प्रकार। [सार्वजनिक परिभाषाएं](../../globe-map/src/index.ts) |
-| `globe-map/controls` | `attachPointerControls` का उपयोग करके ड्रैग और व्हील को कैनवास को आवंटित करें। [पॉइंटर ऑपरेशन](./view-and-controls.md#पॉइंटर-से-नियंत्रण) |
+| `globe-map/controls` | `attachPointerControls` ड्रैग, माउस व्हील और टच जेस्चर चालू करता है। पेज स्क्रॉल, घुमाव शुरू होने का कोण और टैप की सूचनाएं तय करने के लिए `PointerControlsOptions` में `touch` का इस्तेमाल करें। [पॉइंटर ऑपरेशन](./view-and-controls.md#पॉइंटर-से-नियंत्रण) |
 | `globe-map/react` | `GlobeDataProvider`, `GlobeView` और हुक का उपयोग करके डेटा को साझा करें और React के घटकों से मानचित्र को संचालित करें। [React में मानचित्र प्रदर्शित करना](./react.md) |
 | `globe-map/benchmark` | `createBenchmark` का उपयोग करके समान रेंडरिंग स्थितियों को पुनर्निर्माण किया जा सकता है। अपने ऐप के मानचित्र को मापने के लिए `createObservedGlobeData` का उपयोग करें। [रेंडरिंग को मापना](./rendering.md#एक-जैसी-परिस्थितियों-में-रेंडरिंग-का-प्रदर्शन-मापें) |

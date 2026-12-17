@@ -4,7 +4,7 @@ Dans une application React, nous importons deux composants depuis `globe-map/rea
 
 ## Placer la carte sur la page
 
-Lorsque vous placez les composants suivants sur la page, un globe terrestre centré sur le Japon apparaît. `GlobeDataProvider` fournit les données et `controls` active le déplacement et le défilement par molette. La hauteur est spécifiée via CSS.
+Ce composant affiche un globe centré sur le Japon. `GlobeDataProvider` fournit les données et `controls` active le déplacement par glissement, la molette et les gestes tactiles. La hauteur se règle en CSS.
 
 ```tsx
 import { GlobeDataProvider, GlobeView } from 'globe-map/react';
@@ -20,6 +20,14 @@ export const MapPanel = () => (
   </GlobeDataProvider>
 );
 ```
+
+Omettez `controls` ou passez `false` pour une carte en lecture seule. Avec `controls={true}`, un doigt déplace la carte. Pour faire défiler la page verticalement avec un doigt sur la carte, remplacez `controls` dans l’exemple précédent par cette propriété.
+
+```tsx
+controls={{ touch: { mode: 'cooperative', rotate: false } }}
+```
+
+Vous pouvez alors déplacer la carte et zoomer à deux doigts. La rotation et l’inclinaison sont désactivées. Passez une fonction à `touch.onTap` pour sélectionner un lieu. `GlobeView` accepte [les mêmes réglages que `attachPointerControls`](./view-and-controls.md#gestes-tactiles).
 
 ## Préparer les données et les superposer à la carte
 
@@ -96,7 +104,7 @@ Si vous placez deux vues sous un seul Provider, vous pouvez partager la source t
 Dans l'exemple suivant, un globe terrestre et une vue d'ensemble des environs de Tokyo sont affichés côte à côte.
 
 `GlobeView` est défini dans `globe-map/react`, donc importez-le et référez-vous-y.
-Dans la carte des environs de Tokyo, `controls` est spécifié, ce qui permet de modifier la perspective en faisant du déplacement panoramique et en utilisant la molette.
+Sur la carte de Tokyo, `controls` permet de déplacer la caméra par glissement, avec la molette ou par des gestes tactiles.
 Faire défiler la page en faisant défiler la molette sur la vue d'ensemble. Les `controls` peuvent être activés ou désactivés même lorsqu'ils sont affichés.
 
 ```tsx

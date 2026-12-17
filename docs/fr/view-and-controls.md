@@ -47,12 +47,42 @@ Dans `GlobeView` de React, vous pouvez passer les mêmes paramètres à la propr
 
 Pour arrêter temporairement les interactions, appelez `controls.release()` retourné par `attachPointerControls`. Les appels à `setView` ou `zoomTo` depuis d'autres composants restent possibles. Pour reprendre les opérations de pointeur, appelez à nouveau `attachPointerControls` sur le même canvas.
 
+### Gestes tactiles
+
+`attachPointerControls(map, canvas)` utilise le mode `direct` par défaut. Faites glisser un doigt pour déplacer la carte. Après un balayage rapide, la carte continue brièvement sur sa lancée. Avec deux doigts, vous saisissez le point du sol situé à mi-chemin entre eux.
+
+- Écartez les doigts pour zoomer et rapprochez-les pour dézoomer. Déplacez leur point médian pour faire glisser la carte pendant le zoom ou la rotation.
+- Pour incliner la vue, commencez par déplacer les deux doigts ensemble vers le haut pour viser l’horizon ou vers le bas pour revenir à la verticale. Levez les doigts avant de passer de l’inclinaison à un autre geste.
+- La carte tourne de l’angle qui dépasse 15°. Un geste de 20° la fait tourner de 5°. Vous pouvez ensuite ajuster la rotation par de petits mouvements en sens inverse. La rotation se suspend si les doigts sont à moins de 48 pixels CSS l’un de l’autre et s’arrête au relâchement.
+
+Indiquez dans `touch.rotationThreshold` un angle en degrés supérieur ou égal à zéro. Réglez séparément `touch.rotate`, `touch.zoom` ou `touch.pitch` sur `false` pour désactiver la rotation, le zoom à deux doigts ou l’inclinaison.
+
+### Défilement de la page
+
+Dans une longue page, vous pouvez choisir `cooperative` pour chaque carte. Faites défiler la page verticalement avec un doigt. Pour déplacer la carte, posez les deux doigts avant que la page défile. [Si le navigateur a déjà commencé le défilement](https://www.w3.org/TR/pointerevents3/#determining-supported-direct-manipulation-behavior), levez les doigts et reposez-les. Dans ce mode, l’inclinaison est désactivée par défaut pour permettre de déplacer la carte verticalement. Activez-la avec `pitch: true`.
+
+Cet exemple interroge la surface à l’endroit touché. `onTap` reçoit les coordonnées en pixels CSS à partir du coin supérieur gauche de la zone de contenu du canevas.
+
+```ts
+const controls = attachPointerControls(map, canvas, {
+  touch: {
+    mode: 'cooperative',
+    onTap: point => console.log(map.pickSurface(point)),
+  },
+});
+```
+
+Deux appuis espacés de 300 ms et de 24 pixels CSS au maximum divisent l’altitude par deux autour du second point. L’altitude minimale et l’interpolation de la caméra sont celles de `zoomBy`.
+
+Le doigt peut se déplacer de 4 pixels CSS au maximum sans faire bouger la carte. Un appui simple déclenche `onTap` une seule fois après le délai du double appui. Les doubles appuis, les glissements et les gestes à deux doigts ne déclenchent pas `onTap`. Avec `doubleTapZoom: false`, le double appui ne zoome plus et chaque appui simple est signalé dès que vous levez le doigt.
+
 ## Examiner un point au clic
 
 `pickSurface` retourne la longitude, la latitude et l'altitude de la surface terrestre rendue à partir d'une position sur l'écran. Il retourne `null` si la cible est l'espace ou en dehors du canvas. L'exemple suivant peut être utilisé avec un canvas sans bordure, sans marge interne et sans transformation CSS.
 
 ```ts
 canvas.addEventListener('click', (event) => {
+  if (event.pointerType === 'touch') return; // Traitez les sélections tactiles dans onTap.
   const rect = canvas.getBoundingClientRect();
   const ground = map.pickSurface({
     x: event.clientX - rect.left,

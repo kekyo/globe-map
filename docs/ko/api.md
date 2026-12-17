@@ -40,6 +40,6 @@ const stop = layers.subscribe(showLayers);
 | 수입 대상 | 주요 공개 API |
 | --- | --- |
 | `globe-map` | 지리 데이터를 생성하는 `createGlobeData`, 높이 격자나 재생 시간을 다루는 함수, `GlobeMap` 및 `PointInput` 등의 TypeScript 타입. [공개 정의](../../globe-map/src/index.ts) |
-| `globe-map/controls` | `attachPointerControls`를 사용하여 드래그와 휠을 캔버스에 할당합니다. [포인터 조작](./view-and-controls.md#포인터로-조작하기) |
+| `globe-map/controls` | `attachPointerControls`로 드래그, 휠, 터치 조작을 활성화합니다. `PointerControlsOptions`의 `touch`로 페이지 스크롤, 회전 시작 각도, 탭 알림을 설정합니다. [포인터 조작](./view-and-controls.md#포인터로-조작하기) |
 | `globe-map/react` | `GlobeDataProvider`, `GlobeView`와 후크를 사용하여 데이터를 공유하고, React 컴포넌트에서 지도를 조작할 수 있습니다. [React에서 지도 표시하기](./react.md) |
 | `globe-map/benchmark` | `createBenchmark`를 사용하여 동일한 렌더링 조건을 재현할 수 있습니다. 앱 자체의 지도를 측정하는 경우 `createObservedGlobeData`를 사용합니다. [렌더링 측정하기](./rendering.md#같은-조건에서-렌더링-성능-측정하기) |

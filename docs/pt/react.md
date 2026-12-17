@@ -4,7 +4,7 @@ Em aplicativos React, importamos dois componentes de `globe-map/react`. O `Globe
 
 ## Posicionar o mapa na página
 
-Ao adicionar os seguintes componentes à página, um globo terrestre centrado nas proximidades do Japão será exibido. O `GlobeDataProvider` prepara os dados e, com `controls`, a operação de arrastar e rolagem do mouse é habilitada. A altura é especificada via CSS.
+Este componente exibe um globo centrado no Japão. `GlobeDataProvider` prepara os dados e `controls` ativa o arrasto, a roda do mouse e os gestos de toque. A altura é definida em CSS.
 
 ```tsx
 import { GlobeDataProvider, GlobeView } from 'globe-map/react';
@@ -20,6 +20,14 @@ export const MapPanel = () => (
   </GlobeDataProvider>
 );
 ```
+
+Omita `controls` ou passe `false` para apenas exibir o mapa. Com `controls={true}`, um dedo move o mapa. Para rolar a página na vertical com um dedo sobre o mapa, substitua `controls` no exemplo acima por esta propriedade.
+
+```tsx
+controls={{ touch: { mode: 'cooperative', rotate: false } }}
+```
+
+Assim, dois dedos permitem mover o mapa e alterar o zoom. A rotação e a inclinação ficam desativadas. Passe uma função a `touch.onTap` para selecionar um local. `GlobeView` aceita [as mesmas opções de `attachPointerControls`](./view-and-controls.md#gestos-de-toque).
 
 ## Preparar os dados e sobrepor ao mapa
 
@@ -96,7 +104,7 @@ Ao colocar duas vistas sob um único Provider, é possível compartilhar a fonte
 No próximo exemplo, o globo terrestre e o mapa geral ao redor de Tóquio são exibidos lado a lado.
 
 Como o `GlobeView` está definido em `globe-map/react`, importe-o e faça referência a ele.
-No mapa ao redor de Tóquio, como `controls` foi especificado, é possível alterar a perspectiva arrastando e usando a roda do mouse.
+No mapa de Tóquio, `controls` permite mover a câmera com o arrasto, a roda do mouse e os gestos de toque.
 Girar a roda sobre o mapa geral faz com que a página role. Os `controls` podem ser alternados mesmo quando estão visíveis.
 
 ```tsx

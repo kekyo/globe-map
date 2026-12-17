@@ -4,7 +4,7 @@ En una aplicación React, se cargan dos componentes desde `globe-map/react`. `Gl
 
 ## Colocar el mapa en la página
 
-Al colocar los siguientes componentes en la página, aparecerá un globo terráqueo centrado cerca de Japón. `GlobeDataProvider` prepara los datos y se habilitan las operaciones de arrastrar y rueda a través de `controls`. La altura se especifica mediante CSS.
+Al colocar este componente en la página, aparecerá un globo centrado en Japón. `GlobeDataProvider` prepara los datos y `controls` habilita el arrastre, la rueda y los gestos táctiles. La altura se especifica mediante CSS.
 
 ```tsx
 import { GlobeDataProvider, GlobeView } from 'globe-map/react';
@@ -20,6 +20,14 @@ export const MapPanel = () => (
   </GlobeDataProvider>
 );
 ```
+
+Omita `controls` o asígnele `false` para mostrar un mapa sin controles. Con `controls={true}` puede mover el mapa con un dedo. Para desplazar la página verticalmente con un dedo sobre el mapa, sustituya `controls` en el ejemplo anterior por esta propiedad.
+
+```tsx
+controls={{ touch: { mode: 'cooperative', rotate: false } }}
+```
+
+Así se puede mover el mapa y cambiar el zoom con dos dedos. La rotación y la inclinación quedan desactivadas. Pase una función a `touch.onTap` para seleccionar una ubicación. `GlobeView` admite [los mismos ajustes que `attachPointerControls`](./view-and-controls.md#gestos-táctiles).
 
 ## Preparar los datos y superponerlos al mapa
 
@@ -96,7 +104,7 @@ Si coloca dos vistas bajo un único Provider, puede compartir la fuente mientras
 En el siguiente ejemplo, se colocan lado a lado un globo terráqueo y una vista general alrededor de Tokio.
 
 Dado que `GlobeView` está definido en `globe-map/react`, importe y haga referencia a él.
-En el mapa alrededor de Tokio se especifican los `controls`, por lo que puede cambiar la perspectiva mediante arrastre y rueda.
+En el mapa de Tokio, `controls` permite mover la cámara con el arrastre, la rueda y los gestos táctiles.
 Al girar la rueda sobre el mapa completo, la página se desplazará. Los `controls` también pueden activarse mientras están visibles.
 
 ```tsx
