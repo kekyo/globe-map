@@ -4,7 +4,7 @@ React 앱에서는 `globe-map/react`에서 두 개의 컴포넌트를 가져옵�
 
 ## 지도 페이지에 배치하기
 
-이 페이지에 다음 구성 요소를 배치하면 일본 주변을 중심으로 한 지구본이 나타납니다. `GlobeDataProvider`가 데이터를 준비하고, `controls`를 통해 드래그 및 휠 조작이 활성화됩니다. 높이는 CSS로 지정합니다.
+이 페이지에 다음 구성 요소를 배치하면 일본 주변을 중심으로 한 지구본이 나타납니다. `GlobeDataProvider`가 데이터를 준비하고 `controls`가 드래그, 휠, 터치 조작을 활성화합니다. 높이는 CSS로 지정합니다.
 
 ```tsx
 import { GlobeDataProvider, GlobeView } from 'globe-map/react';
@@ -20,6 +20,14 @@ export const MapPanel = () => (
   </GlobeDataProvider>
 );
 ```
+
+`controls`를 생략하거나 `false`로 지정하면 지도는 표시 전용입니다. `controls={true}`에서는 한 손가락으로 지도를 움직입니다. 지도 위에서 한 손가락으로 페이지를 세로로 스크롤하려면 위 예제의 `controls`를 다음과 같이 바꾸세요.
+
+```tsx
+controls={{ touch: { mode: 'cooperative', rotate: false } }}
+```
+
+이 설정에서는 두 손가락으로 지도를 이동하거나 확대·축소할 수 있습니다. 회전과 기울기 조절은 꺼집니다. 탭으로 장소를 선택하려면 `touch.onTap`에 함수를 전달하세요. `GlobeView`는 [`attachPointerControls`와 동일한 설정](./view-and-controls.md#터치-제스처)을 받습니다.
 
 ## 데이터를 준비하여 지도 위에 겹치기
 
@@ -96,7 +104,7 @@ window.addEventListener('pagehide', (event) => {
 다음 예에서는 도쿄 주변의 지구본과 전체도를 나란히 배치합니다.
 
 `GlobeView`는 `globe-map/react`에 정의되어 있으므로 이를 가져와서 참조합니다.
-도쿄 주변의 지도에서는 `controls`를 지정했으므로 드래그와 휠을 통해 시점을 변경할 수 있습니다.
+도쿄 주변 지도에는 `controls`를 지정했으므로 드래그, 휠, 터치 조작으로 시점을 바꿀 수 있습니다.
 전체 지도 위에서 휠을 돌리면 페이지가 스크롤됩니다. `controls`은 표시 중에도 전환할 수 있습니다.
 
 ```tsx

@@ -40,6 +40,6 @@ const stop = layers.subscribe(showLayers);
 | インポート先 | 主な公開 API |
 | --- | --- |
 | `globe-map` | 地理データを作る `createGlobeData`、高さの格子や再生時刻を扱う関数、`GlobeMap` や `PointInput` などの TypeScript 型。[公開定義](../../globe-map/src/index.ts) |
-| `globe-map/controls` | `attachPointerControls` でドラッグとホイールをキャンバスに割り当てます。[ポインター操作](./view-and-controls.md#ポインターで操作する) |
+| `globe-map/controls` | `attachPointerControls` でドラッグ、ホイール、タッチ操作を有効にします。`PointerControlsOptions` の `touch` でページのスクロール、回転の開始角度、タップの通知を設定できます。[ポインター操作](./view-and-controls.md#ポインターで操作する) |
 | `globe-map/react` | `GlobeDataProvider`、`GlobeView` とフックを使ってデータを共有し、React の部品から地図を操作できます。[React で地図を表示する](./react.md) |
 | `globe-map/benchmark` | `createBenchmark` で同じ描画条件を再現できます。アプリ自身の地図を計測する場合は `createObservedGlobeData` を使います。[描画を計測する](./rendering.md#同じ条件で描画を計測する) |

@@ -40,6 +40,6 @@ const stop = layers.subscribe(showLayers);
 | Import path | Main exports |
 | --- | --- |
 | `globe-map` | `createGlobeData` for geographic data, functions for height grids and playback time, and TypeScript types such as `GlobeMap` and `PointInput`. See the [public declarations](../../globe-map/src/index.ts). |
-| `globe-map/controls` | `attachPointerControls` binds drag and wheel gestures to a canvas. See [Pointer controls](./view-and-controls.md#pointer-controls). |
+| `globe-map/controls` | `attachPointerControls` enables drag, wheel and touch gestures. Use `touch` in `PointerControlsOptions` to configure page scrolling, the rotation threshold and tap notifications. [Pointer controls](./view-and-controls.md#pointer-controls). |
 | `globe-map/react` | `GlobeDataProvider`, `GlobeView`, and hooks let you share data and control a map from React components. See [Display a map in React](./react.md). |
 | `globe-map/benchmark` | Use `createBenchmark` to reproduce the same rendering conditions or `createObservedGlobeData` to measure your app's own map. See [Measure rendering under repeatable conditions](./rendering.md#measure-rendering-under-repeatable-conditions). |

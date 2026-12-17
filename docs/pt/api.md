@@ -40,6 +40,6 @@ const stop = layers.subscribe(showLayers);
 | Módulo | API pública principal |
 | --- | --- |
 | `globe-map` | Funções para criar dados geográficos com `createGlobeData`, lidar com grades de altitude e tempos de reprodução, e tipos TypeScript como `GlobeMap` e `PointInput`. [Definições públicas](../../globe-map/src/index.ts) |
-| `globe-map/controls` | `attachPointerControls` atribui o arrastar e a roda do mouse ao canvas. [Operações de ponteiro](./view-and-controls.md#controles-do-ponteiro) |
+| `globe-map/controls` | `attachPointerControls` ativa o arrasto, a roda do mouse e os gestos de toque. Use `touch` em `PointerControlsOptions` para configurar a rolagem da página, o ângulo inicial de rotação e as notificações de toque. [Operações de ponteiro](./view-and-controls.md#controles-do-ponteiro) |
 | `globe-map/react` | Compartilhe dados usando `GlobeDataProvider`, `GlobeView` e ganchos, permitindo manipular o mapa a partir de componentes React. [Exibir o mapa em React](./react.md) |
 | `globe-map/benchmark` | Recrie as mesmas condições de renderização com `createBenchmark`. Para medir o mapa do próprio aplicativo, use `createObservedGlobeData`. [Medir a renderização](./rendering.md#medir-a-renderização-nas-mesmas-condições) |

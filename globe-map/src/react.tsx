@@ -38,6 +38,7 @@ import {
   type PointerControls,
   type PointerControlsOptions,
 } from './controls.ts';
+import { resolveTouchOptions } from './touch-controls.ts';
 import { leaseCanvas } from './react-canvas-lease.ts';
 
 type DataSession =
@@ -256,7 +257,7 @@ export interface GlobeViewProps extends Omit<
 > {
   /** Read once per mount. Use the map API to change an existing view. */
   readonly initialOptions: GlobeOptions;
-  /** Attach pointer controls with default or custom modifiers. Defaults to false. */
+  /** Attach default or customized pointer and touch controls. Defaults to false. */
   readonly controls?: boolean | PointerControlsOptions;
   /** Receives the borrowed map on readiness and null on release. A new callback
    * receives future transitions. The View owns disposal. */
@@ -307,14 +308,23 @@ export const GlobeView = ({
       (map) => {
         let input: PointerControls | undefined;
         let bindings: PointerControlsOptions['modifiers'];
+        let touch: ReturnType<typeof resolveTouchOptions> | undefined;
         const setControls = (
           enabled: boolean | PointerControlsOptions
         ): void => {
-          const next =
-            typeof enabled === 'object' ? enabled.modifiers : undefined;
+          const options = typeof enabled === 'object' ? enabled : undefined;
+          const next = options?.modifiers;
+          const previous = touch;
+          touch = resolveTouchOptions(options?.touch);
           if (
             input &&
             enabled &&
+            previous?.mode === touch.mode &&
+            previous.zoom === touch.zoom &&
+            previous.rotate === touch.rotate &&
+            previous.pitch === touch.pitch &&
+            previous.rotationThreshold === touch.rotationThreshold &&
+            previous.doubleTapZoom === touch.doubleTapZoom &&
             next?.rotateDrag === bindings?.rotateDrag &&
             next?.pitchDrag === bindings?.pitchDrag &&
             next?.altitudeWheel === bindings?.altitudeWheel
@@ -323,7 +333,11 @@ export const GlobeView = ({
           input?.release();
           input = undefined;
           if (enabled)
-            input = attachPointerControls(map, surface, { modifiers: next });
+            input = attachPointerControls(map, surface, {
+              modifiers: next,
+              // Keep captures and pending taps across renders with new callback identities.
+              touch: { ...touch, onTap: (point) => touch?.onTap?.(point) },
+            });
           bindings = next;
         };
         setControls(settings.current.controls);

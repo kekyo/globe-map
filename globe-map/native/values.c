@@ -225,7 +225,9 @@ static int apply_gesture(GmValues *v, uint32_t operation, double a, double b, do
                       double to_x, double to_y, double time, double release_duration) {
     int animate = v->smooth_commands && (operation & GM_GESTURE_ANIMATE);
     operation &= ~GM_GESTURE_ANIMATE;
-    if (!v->camera || v->count != 5 || operation > 6 || ((operation == 3 || operation == 4) && a <= 0) || !isfinite(a) || !isfinite(b) || !isfinite(x) || !isfinite(y) || !isfinite(to_x) || !isfinite(to_y) ||
+    if (!v->camera || v->count != 5 || operation > GM_GESTURE_PAIR ||
+        (operation == GM_GESTURE_PAIR && (animate || a <= 0)) ||
+        ((operation == 3 || operation == 4) && a <= 0) || !isfinite(a) || !isfinite(b) || !isfinite(x) || !isfinite(y) || !isfinite(to_x) || !isfinite(to_y) ||
         !isfinite(time) || time < 0 || time < v->clock->evaluated || time < v->clock->accepted) return -1;
     prepare_command(v, time);
     if (v->work_motion.fling) interrupt_path(v, UINT32_MAX);
@@ -279,6 +281,16 @@ static int apply_gesture(GmValues *v, uint32_t operation, double a, double b, do
             gm_camera_zoom(&camera, altitude, x, y, v->maximum[1]);
             for (uint32_t i = 0; i < 2; ++i) if (camera.result[i] != camera.view[i]) mask |= 1u << i;
         }
+    }
+    else if (operation == GM_GESTURE_PAIR) {
+        double altitude = camera.view[2] * a, bearing = camera.view[3] + b;
+        if (!isfinite(altitude) || !isfinite(bearing)) return -1;
+        altitude = fmax(v->minimum[2], fmin(v->maximum[2], altitude));
+        if (x == to_x && y == to_y && b == 0)
+            gm_camera_zoom(&camera, altitude, x, y, v->maximum[1]);
+        else gm_camera_transform(&camera, altitude, bearing, camera.view[4], x, y, to_x, to_y);
+        // An in-flight API command must not keep moving the anchor under the fingers.
+        mask = 31u;
     }
     else if (operation == 2) { camera.result[3] = camera.view[3] + a; mask = 8; }
     else if (operation == 5) { camera.result[4] = camera.view[4] + a; mask = 16; }
