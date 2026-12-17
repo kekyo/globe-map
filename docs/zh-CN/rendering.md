@@ -107,6 +107,52 @@ window.addEventListener('pagehide', () => session.release(), { once: true });
 
 若要在应用程序中实际测量使用的源或相机操作，请使用相同的 `globe-map/benchmark` 中的 `createObservedGlobeData`。注册数据后，使用 `createObservedView` 创建视图，并通过返回值的 `setRecording(true)` 开始记录，即可通过回调接收每帧的测量值。使用 `resources()` 可以查看该时刻的内存和渲染资源。若仅需测量播放时间和刻度计算，可使用 `createObservedTimelineCalculation` 和 `createObservedTimelineMarksCalculation`。[测量 API 的参数与返回值](../../globe-map/src/benchmark.ts)
 
+## 测量绘制命令数和 GPU 耗时
+
+在通过 `createObservedView` 创建的视图上调用 `startGpuMeasurement()`。以下示例测量新画布上的首次渲染。每个视图可单独测量，且不依赖 `setRecording`。
+
+```ts
+import { createObservedGlobeData } from 'globe-map/benchmark';
+
+const surface = document.createElement('canvas');
+surface.style.cssText = 'display: block; width: 320px; height: 200px';
+canvas.after(surface);
+const dataset = await createObservedGlobeData();
+const view = dataset.createObservedView(surface, {
+  view: { lng: 0, lat: 0, z: 12000000, bearing: 0 },
+}, () => {}, () => {});
+try {
+  const interval = view.startGpuMeasurement();
+  await new Promise<void>((resolve) => {
+    const off = view.map.on('idle', () => {
+      off();
+      resolve();
+    });
+  });
+  const result = await interval.stop();
+  console.log(result.drawArrays, result.drawElements, result.submitMs);
+  console.log(result.peakTextureBytes, result.samples, result.status);
+} finally {
+  view.map.release();
+  dataset.release();
+}
+```
+
+调用 `stop()` 会立即停止统计。收到结果后即可开始下一次测量。默认最多等待 5 秒，`startGpuMeasurement(1000)` 将上限设为 1 秒。
+
+| 指标 | 结果说明 |
+| --- | --- |
+| 绘制命令数 | `drawArrays` 和 `drawElements` 统计普通绘制命令，`drawArraysInstanced` 和 `drawElementsInstanced` 统计实例化绘制命令。 |
+| CPU 耗时 | `submitMs` 是提交这四类绘制命令所用的总时间，单位为毫秒。 |
+| 程序数量 | `programCreations` 是测量期间创建的程序数，`programs` 是结束时仍保留的程序数。 |
+| 纹理容量 | `textureBytesAtStart`、`textureBytes` 和 `peakTextureBytes` 分别表示开始值、结束值和峰值，单位为字节。 |
+
+逻辑容量根据 RGBA8、RGBA32F、R32F 和 R32UI 二维纹理的尺寸和格式计算，包含各级缩小图像和场景颜色图像。深度数据和渲染缓冲区不计入其中。GPU 物理内存和 WebAssembly 内存单独统计。即使未在测量，也可以通过 `view.resources().gpu` 查看当前纹理容量和程序数量。
+
+`samples` 按帧顺序列出结果。`status` 为 `ready` 时，`ms` 表示 GPU 上经过的毫秒数，包括等待命令的时间。未能测量时，`ms` 为 `null`，`status` 说明原因。例如，`unsupported` 表示不支持 [WebGL 计时器扩展](https://registry.khronos.org/webgl/extensions/EXT_disjoint_timer_query_webgl2/)，`disjoint` 表示时钟不连续，`timeout` 表示等待超时。请勿在同一 WebGL 上下文中同时进行其他耗时查询。
+
+整个测量区间的 `result.status` 通常为 `complete`。丢失上下文时变为 `context-lost`，关闭视图时变为 `released`。这两种情况都会取消未完成的查询。恢复上下文后即可开始新的测量。
+
 ## 建筑物与标注的前后关系
 
 默认情况下，如果前方有建筑物，则与建筑物重叠的地名和道路名部分会被遮挡。文字大小在画面上保持恒定。MVT 地名和道路名以及 POI 符号会根据放置点位的深度正对相机。通过 `setLineLabels()` 设置的沿路径排列的图像将遵循路径上的深度。栅格图像中包含的文字会随该图像一同渲染在地表上。

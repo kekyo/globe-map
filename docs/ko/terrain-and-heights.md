@@ -68,7 +68,43 @@ const stopHeight = map.on('render', () => {
 
 ## 고도를 타일에서 읽습니다
 
-넓은 범위의 고도를 처리할 경우, 시점으로부터 필요한 타일을 조회하여 앱에서 가져옵니다. OSM 샘플은 `map.getSurfaceTileRequests(...)`를 사용하여 화면을 덮는 타일을 선택하고, 산꼭대기 부근을 우선적으로 로드합니다. 각 타일은 Terrarium 형식의 PNG 이며, 픽셀의 RGB에 고도가 기록되어 있습니다. 이미 등록된 지형의 높이 범위를 고려하여 고도 타일을 선택하려면 `map.getTerrainTileRequests(...)`를 사용할 수 있습니다. [OSM 샘플의 지형 표시](../../examples/osm/mountain-terrain.ts) · [사용 중인 고도 데이터(일본어)](../../examples/osm/data/README_ja.md)
+`map.createTerrainProvider(...)`에 제공 범위와 타일을 가져오는 함수를 지정합니다. 시점이 바뀌면 지도가 필요한 타일을 다시 골라 지형을 갱신합니다. [OSM 예제](../../examples/osm/mountain-terrain.ts)에서는 선택한 산의 정상 주변부터 불러옵니다. Terrarium 형식의 PNG는 각 픽셀에 고도를 기록합니다. [사용한 고도 데이터(일본어)](../../examples/osm/data/README_ja.md)를 참조하세요.
+
+다음 예제는 같은 서버의 `/terrain/`에서 타일을 가져옵니다. `z`는 확대 수준, `x`는 서쪽부터 센 열 번호, `y`는 북쪽부터 센 행 번호입니다. 아직 불러오지 않은 영역까지 포함해 보정 전 고도의 하한과 상한을 `minimumMeters`와 `maximumMeters`에 지정합니다.
+
+```ts
+const terrain = map.createTerrainProvider({
+  sourceId: 'mountains',
+  tilingScheme: 'web-mercator',
+  tileSize: 256,
+  sampleLocation: 'cell-centers',
+  minZoom: 0,
+  maxZoom: 8,
+  bounds: { west: -180, east: 180, north: 85.05, south: -85.05 },
+  minimumMeters: -12000,
+  maximumMeters: 10000,
+  verticalReference: 'sphere',
+  encoding: 'terrarium',
+  load: async ({ z, x, y }, signal) => {
+    const response = await fetch(`/terrain/${z}/${x}/${y}.png`, { signal });
+    if (response.status === 204 || response.status === 404) return null;
+    if (!response.ok) throw new Error(`Elevation HTTP ${response.status}`);
+    return new Uint8Array(await response.arrayBuffer());
+  },
+});
+const stop = terrain.observeState().subscribe(() => {
+  const { loading, ready, noData, failed, error } = terrain.getState();
+  console.log({ loading, ready, noData, failed, error });
+});
+```
+
+불필요한 요청을 취소할 수 있도록 `load`가 받은 `signal`을 `fetch`에 전달합니다. 데이터가 없으면 `null`을 반환하고 통신에 실패하면 예외를 던집니다. `noData`에는 유효한 고도가 있는 픽셀이 하나도 없는 타일도 포함됩니다.
+
+통신에 실패하면 `terrain.retry()`로 현재 영역을 다시 불러올 수 있습니다. 그동안 지도는 이미 가져온 고도를 사용합니다. 결과를 지도에 전달하는 단계에서 실패했다면 같은 결과를 다시 전달합니다. 타일 수나 메모리 한도에 맞춰 범위 또는 해상도를 조정하면 `terrain.getState().limited`가 `true`가 됩니다.
+
+`encoding`에는 `terrain-rgb`, `gsi-png`, `gsi-txt`도 지정할 수 있습니다. 입력 기준면 `verticalReference`가 지도의 기준면과 다르면 아래에서 설명하는 보정 모델을 `correction: { model, toReference: 'sphere' }`와 같이 지정합니다. `toReference`는 지도의 기준면입니다. 지도는 높이를 보정한 뒤 인접한 타일의 경계를 채웁니다.
+
+알림을 중지하려면 `stop()`을, 지형을 해제하려면 `terrain.release()`를 호출합니다. 다른 지형을 선택하거나 지도를 닫아도 로딩이 중단됩니다. 타일을 직접 선택할 때는 `map.getSurfaceTileRequests(...)`를, 등록한 지형의 고도 범위까지 고려할 때는 `map.getTerrainTileRequests(...)`를 사용합니다.
 
 `data.heightGrids` 에는 가져온 PNG를 읽는 `createPng`, 고도의 텍스트 또는 JSON을 읽는 `createTxt`, `createJson`이 있습니다. 격자를 동일한 기준에 정렬하거나 인접한 타일의 경계를 보간한 후 `registerTerrain`을 통해 지도에 전달할 수 있습니다. 다운로드 요청 및 재시도도 타일 단위로 관리하려면 `createAcquisition`으로 획득 상태를 유지하고, `map.updateTerrainAcquisition`으로 필요한 타일을 업데이트합니다. 네트워크 통신은 앱이 담당합니다. [격자의 공개형](../../globe-map/src/height-grid-factory-types.ts)
 

@@ -80,6 +80,37 @@ buildings.setFeatureExtrusionScale('tower', 1.5);
 
 要清除所有地理要素，请调用 `district.replaceFeatures([])`。若需同时替换用于图标的地点，请将地点列表作为第二个参数传入。各地理要素的 `pointIds` 应包含对应的地点 ID。若省略第二个参数，则继承当前的地点。若输入存在错误（如地理要素 ID 重复等），则更新前的地理要素和地点将保留。
 
+## 同时绘制 GeoJSON 中的点、线和面
+
+GeoJSON 用 JSON 描述坐标和属性。将已解析的几何对象、要素 `Feature` 或要素集合 `FeatureCollection` 传给 `convertGeoJson`，即可在创建地图之前查看转换结果。以下示例在 `district` 中添加道路和车站。要显示车站，请让[图标图层](./points-and-icons.md)使用同一数据源。
+
+```ts
+import { convertGeoJson } from 'globe-map';
+
+const controller = new AbortController();
+const result = await convertGeoJson({
+  type: 'Feature',
+  id: 'main',
+  properties: { name: 'Main Street' },
+  geometry: {
+    type: 'GeometryCollection',
+    geometries: [
+      { type: 'LineString', coordinates: [[-0.008, -0.002], [0.008, -0.002]] },
+      { type: 'Point', coordinates: [0, -0.002] },
+    ],
+  },
+}, controller.signal);
+district.replaceGeometry(result.data, result.points);
+```
+
+依次指定经度和纬度，单位为度。可选的第三个值是以米为单位的高度。未指定高度的点贴合地表。多边形的第一个环是外轮廓，其余环定义中庭等孔洞。每个环的最后一个坐标必须与第一个坐标相同。
+
+数字 `7` 和字符串 `'7'` 是不同的 ID。缺少 ID 时，转换函数会生成不重复的 ID。`district.getFeature('main')` 返回原始属性、线和面的路径以及所属点的 ID。字符串、数字、布尔值和 `null` 属性也会复制到点上。
+
+对于 `GeometryCollection` 和多部分几何对象，`component` 按从外到内的顺序列出从 0 开始的索引。线和环的索引在 `result.data.paths` 中，点的索引在 `result.pointComponents` 中，顺序与 `result.points` 一致。示例中车站的 `component` 是 `[1]`。`result.ignored` 统计空几何对象和 `null` 的数量。
+
+可用 `controller.abort()` 中止大批量数据的转换。转换期间请勿修改输入。转换中止、坐标错误或 ID 重复时，原来的几何对象和点会保留在地图上。
+
 ## 批量更新地区或坐标列
 
 若需为每个地区准备数据，可将组名与地理要素列表组合后进行注册。若要以上例中准备的 `features` 为中心街进行注册，写法如下：

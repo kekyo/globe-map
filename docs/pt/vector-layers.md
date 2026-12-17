@@ -80,6 +80,37 @@ A escala de altura pode ser especificada para toda a camada usando `setExtrusion
 
 Para remover todas as feições, chame `district.replaceFeatures([])`. Se também quiser substituir os pontos usados para ícones, passe uma lista de pontos como segundo argumento. Os `pointIds` de cada feição devem conter os IDs dos pontos correspondentes. Se o segundo argumento for omitido, os pontos atuais serão mantidos. Se houver erros na entrada, como IDs de feição duplicados, as feições e pontos anteriores permanecerão.
 
+## Desenhar pontos, linhas e polígonos GeoJSON juntos
+
+O GeoJSON descreve coordenadas e propriedades em JSON. Passe a `convertGeoJson` uma geometria, uma feição `Feature` ou uma coleção `FeatureCollection` já lida. É possível consultar o resultado antes de criar o mapa. Este exemplo adiciona uma rua e uma parada a `district`. Para exibir a parada, use uma [camada de ícones](./points-and-icons.md) com a mesma fonte.
+
+```ts
+import { convertGeoJson } from 'globe-map';
+
+const controller = new AbortController();
+const result = await convertGeoJson({
+  type: 'Feature',
+  id: 'main',
+  properties: { name: 'Main Street' },
+  geometry: {
+    type: 'GeometryCollection',
+    geometries: [
+      { type: 'LineString', coordinates: [[-0.008, -0.002], [0.008, -0.002]] },
+      { type: 'Point', coordinates: [0, -0.002] },
+    ],
+  },
+}, controller.signal);
+district.replaceGeometry(result.data, result.points);
+```
+
+Informe a longitude e a latitude em graus, seguidas da altura opcional em metros. Pontos sem altura acompanham o terreno. O primeiro anel do polígono define o contorno externo e os demais delimitam aberturas, como pátios. Repita a primeira posição no final de cada anel.
+
+O número `7` e a string `'7'` são identificadores distintos. A conversão gera identificadores únicos quando faltam. `district.getFeature('main')` retorna as propriedades originais, os traçados e os identificadores dos pontos. Os pontos também recebem as propriedades do tipo string, número, booleano ou `null`.
+
+Em uma `GeometryCollection` ou geometria de várias partes, `component` lista os índices a partir de zero, de fora para dentro. Consulte `result.data.paths` para linhas e anéis e `result.pointComponents` para pontos, na ordem de `result.points`. No exemplo, a parada tem `component` igual a `[1]`. `result.ignored` conta as geometrias vazias ou com valor `null`.
+
+Use `controller.abort()` para interromper uma conversão longa. Não altere os dados durante a conversão. Em caso de cancelamento, coordenadas inválidas ou identificadores repetidos, as geometrias e os pontos anteriores permanecem no mapa.
+
 ## Atualize regiões e listas de coordenadas de uma vez
 
 Se você estiver preparando dados para cada região, pode registrá-los como pares de nome do grupo e lista de feições. Para registrar os `features` preparados no exemplo acima como "centro da cidade", escreva da seguinte maneira.

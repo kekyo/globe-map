@@ -107,6 +107,52 @@ window.addEventListener('pagehide', () => session.release(), { once: true });
 
 Если вы хотите измерить источники или операции с камерой, которые фактически используются в приложении, используйте `createObservedGlobeData` из того же `globe-map/benchmark`. После регистрации данных создайте вид с помощью `createObservedView`, а затем запустите запись, вызвав `setRecording(true)` на возвращаемом значении, в этом случае вы сможете получать значения измерений для каждого кадра через коллбэк. С помощью `resources()` можно проверить состояние памяти и ресурсов отрисовки в данный момент. Если нужно измерить только вычисление времени воспроизведения и шкалы, используйте `createObservedTimelineCalculation` и `createObservedTimelineMarksCalculation`. [Аргументы и возвращаемые значения API измерений](../../globe-map/src/benchmark.ts)
 
+## Измерение числа команд отрисовки и времени GPU
+
+Вызовите `startGpuMeasurement()` для представления, созданного с помощью `createObservedView`. В примере измеряется первая отрисовка на новом холсте. Для каждого представления можно запустить измерение независимо от `setRecording`.
+
+```ts
+import { createObservedGlobeData } from 'globe-map/benchmark';
+
+const surface = document.createElement('canvas');
+surface.style.cssText = 'display: block; width: 320px; height: 200px';
+canvas.after(surface);
+const dataset = await createObservedGlobeData();
+const view = dataset.createObservedView(surface, {
+  view: { lng: 0, lat: 0, z: 12000000, bearing: 0 },
+}, () => {}, () => {});
+try {
+  const interval = view.startGpuMeasurement();
+  await new Promise<void>((resolve) => {
+    const off = view.map.on('idle', () => {
+      off();
+      resolve();
+    });
+  });
+  const result = await interval.stop();
+  console.log(result.drawArrays, result.drawElements, result.submitMs);
+  console.log(result.peakTextureBytes, result.samples, result.status);
+} finally {
+  view.map.release();
+  dataset.release();
+}
+```
+
+Вызов `stop()` сразу останавливает подсчёт. Перед следующим измерением дождитесь результата. По умолчанию время ожидания ограничено пятью секундами. Вызов `startGpuMeasurement(1000)` сокращает его до одной секунды.
+
+| Показатель | Значение |
+| --- | --- |
+| Команды отрисовки | `drawArrays` и `drawElements` учитывают обычные команды, а `drawArraysInstanced` и `drawElementsInstanced` — команды отрисовки нескольких экземпляров. |
+| Время CPU | `submitMs` показывает суммарное время отправки этих четырёх типов команд в миллисекундах. |
+| Программы | `programCreations` показывает число программ, созданных за время измерения, а `programs` — число оставшихся в конце. |
+| Объём текстур | `textureBytesAtStart`, `textureBytes` и `peakTextureBytes` показывают начальный, конечный и максимальный объём в байтах. |
+
+Логический объём вычисляется по размерам и форматам двумерных текстур RGBA8, RGBA32F, R32F и R32UI. В него входят уменьшенные копии и цветное изображение сцены. Глубина и буферы отрисовки исключены. Физическая память GPU и память WebAssembly измеряются отдельно. `view.resources().gpu` возвращает текущий объём и число программ даже вне интервала измерения.
+
+В `samples` результаты идут в порядке кадров. Если `status` равен `ready`, поле `ms` содержит время в миллисекундах на GPU с учётом ожидания команд. В остальных случаях `ms` равно `null`, а `status` указывает причину. Например, `unsupported` означает отсутствие [расширения таймера WebGL](https://registry.khronos.org/webgl/extensions/EXT_disjoint_timer_query_webgl2/), `disjoint` — сбой хода часов, `timeout` — истечение времени ожидания. Не запускайте параллельные запросы времени в том же контексте WebGL.
+
+Обычно `result.status` равен `complete`. При потере контекста он принимает значение `context-lost`, а при закрытии представления — `released`. В обоих случаях незавершённые запросы отменяются. После восстановления контекста можно начать новое измерение.
+
 ## Порядок наложения зданий и подписей
 
 По умолчанию, если здание находится спереди, то перекрывающие его части названий мест и улиц скрываются. Размер текста постоянен на экране. Названия мест и улиц в формате MVT, а также символы POI ориентированы по камере в зависимости от глубины точки размещения. Изображения, выровненные вдоль маршрута с помощью `setLineLabels()`, следуют глубине вдоль маршрута. Текст, содержащийся в растровых изображениях, отрисовывается на поверхности земли вместе с этим изображением.

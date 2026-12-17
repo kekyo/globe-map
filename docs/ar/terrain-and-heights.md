@@ -68,7 +68,43 @@ const stopHeight = map.on('render', () => {
 
 ## استيراد الارتفاع من البلاطة النقطية
 
-عند التعامل مع ارتفاعات نطاق واسع، يتم فحص البلاطات المطلوبة من منظور الكاميرا وجلبها عبر التطبيق. يستخدم نموذج OSM `map.getSurfaceTileRequests(...)` لاختيار البلاطات التي تغطي الشاشة، مع إعطاء الأولوية لقراءة المناطق القريبة من قمم الجبال. يتم تسجيل كل بلاطة بصيغة PNG بتنسيق Terrarium، حيث يتم تسجيل الارتفاع في قيم RGB للبكسل. ولتحديد بلاطات الارتفاع مع مراعاة نطاق الارتفاع المسجل مسبقًا للتضاريس، يمكن استخدام `map.getTerrainTileRequests(...)`. [عرض التضاريس في نموذج OSM](../../examples/osm/mountain-terrain.ts) · [بيانات الارتفاع المستخدمة (باليابانية)](../../examples/osm/data/README_ja.md)
+حدّد نطاق التغطية وطريقة تحميل البلاطات عند استدعاء `map.createTerrainProvider(...)`. كلما تحركت الكاميرا، تختار الخريطة البلاطات اللازمة وتحدّث التضاريس. يحمّل [مثال OSM](../../examples/osm/mountain-terrain.ts) المنطقة المحيطة بالقمة المختارة أولًا. يخزّن كل بكسل في صورة PNG بتنسيق Terrarium قيمة ارتفاع. راجع [بيانات الارتفاع المستخدمة (باليابانية)](../../examples/osm/data/README_ja.md).
+
+يجلب هذا المثال البلاطات من `/terrain/` على الخادم نفسه. يشير `z` إلى مستوى التكبير، و`x` إلى رقم العمود بدءًا من الغرب، و`y` إلى رقم الصف بدءًا من الشمال. ضع في `minimumMeters` و`maximumMeters` الحدين الأدنى والأعلى للارتفاعات قبل التصحيح، بما في ذلك المناطق التي لم تُحمّل بعد.
+
+```ts
+const terrain = map.createTerrainProvider({
+  sourceId: 'mountains',
+  tilingScheme: 'web-mercator',
+  tileSize: 256,
+  sampleLocation: 'cell-centers',
+  minZoom: 0,
+  maxZoom: 8,
+  bounds: { west: -180, east: 180, north: 85.05, south: -85.05 },
+  minimumMeters: -12000,
+  maximumMeters: 10000,
+  verticalReference: 'sphere',
+  encoding: 'terrarium',
+  load: async ({ z, x, y }, signal) => {
+    const response = await fetch(`/terrain/${z}/${x}/${y}.png`, { signal });
+    if (response.status === 204 || response.status === 404) return null;
+    if (!response.ok) throw new Error(`Elevation HTTP ${response.status}`);
+    return new Uint8Array(await response.arrayBuffer());
+  },
+});
+const stop = terrain.observeState().subscribe(() => {
+  const { loading, ready, noData, failed, error } = terrain.getState();
+  console.log({ loading, ready, noData, failed, error });
+});
+```
+
+مرّر `signal` الذي تتلقاه `load` إلى `fetch` كي تتمكن الخريطة من إلغاء الطلبات التي لم تعد بحاجة إليها. أعد `null` إذا لم تتوفر بيانات، واطرح استثناءً إذا فشل الاتصال. يشمل عدد البلاطات في `noData` تلك التي تفتقر إلى أي بكسل صالح.
+
+إذا فشل الاتصال، استدعِ `terrain.retry()` لإعادة تحميل المنطقة الحالية. تواصل الخريطة استخدام الارتفاعات المحمّلة. وإذا تعذّر تسليم النتيجة إلى الخريطة، تُرسل النتيجة نفسها مجددًا عند إعادة المحاولة. تصبح قيمة `terrain.getState().limited` هي `true` عند تعديل التغطية أو الدقة بسبب حدود عدد البلاطات أو الذاكرة.
+
+يقبل `encoding` أيضًا القيم `terrain-rgb` و`gsi-png` و`gsi-txt`. إذا اختلف مرجع الارتفاع `verticalReference` للبيانات عن مرجع الخريطة، فاستخدم نموذج التصحيح الموضّح أدناه، مثل `correction: { model, toReference: 'sphere' }`. حدّد مرجع الخريطة في `toReference`. تصحّح الخريطة الارتفاعات قبل استكمال الحواف من البلاطات المجاورة.
+
+استدعِ `stop()` لإيقاف الإشعارات و`terrain.release()` لإزالة التضاريس. يتوقف التحميل أيضًا عند اختيار تضاريس أخرى أو إغلاق الخريطة. لاختيار البلاطات بنفسك، استخدم `map.getSurfaceTileRequests(...)` أو استخدم `map.getTerrainTileRequests(...)` لمراعاة نطاق ارتفاعات التضاريس المسجّلة.
 
 تحتوي `data.heightGrids` على `createPng` لقراءة PNGs المستلمة، و`createTxt` و`createJson` لقراءة النصوص أو ملفات JSON الخاصة بالارتفاعات. يمكن توحيد الشبكة على نفس المرجع أو استيفاء حدود البلاطات المتجاورة قبل تمريرها إلى الخريطة عبر `registerTerrain`. لإدارة طلبات التحميل وإعادة المحاولة على مستوى كل بلاطة، احتفظ بحالة الاستحواذ عبر `createAcquisition`، ثم قم بتحديث البلاطات المطلوبة عبر `map.updateTerrainAcquisition`. تتولى التطبيق إدارة اتصالات الشبكة. [النوع المفتوح للشبكة](../../globe-map/src/height-grid-factory-types.ts)
 

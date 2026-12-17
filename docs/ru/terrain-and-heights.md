@@ -68,7 +68,43 @@ const stopHeight = map.on('render', () => {
 
 ## Загрузка высоты из тайла
 
-При работе с высотами в широком диапазоне приложение запрашивает необходимые тайлы у источника. Пример OSM с помощью `map.getSurfaceTileRequests(...)` выбирает тайлы, покрывающие экран, и загружает их с приоритетом для вершин гор. Каждый тайл представляет собой PNG в формате Terrarium, где высота записана в значениях RGB пикселей. Для выбора тайлов высот с учётом диапазона зарегистрированных высот местности можно использовать `map.getTerrainTileRequests(...)`. [Отображение рельефа в примере OSM](../../examples/osm/mountain-terrain.ts) · [Используемые данные высот (на японском языке)](../../examples/osm/data/README_ja.md)
+Передайте в `map.createTerrainProvider(...)` границы покрытия и функцию загрузки тайлов. Когда камера перемещается, карта заново выбирает нужные тайлы и обновляет рельеф. В [примере OSM](../../examples/osm/mountain-terrain.ts) в первую очередь загружаются окрестности выбранной вершины. Каждый пиксель PNG в формате Terrarium хранит высоту. См. [описание данных высот на японском языке](../../examples/osm/data/README_ja.md).
+
+В этом примере тайлы загружаются из `/terrain/` на том же сервере. `z` задаёт уровень масштаба, `x` — номер столбца с запада, `y` — номер строки с севера. В `minimumMeters` и `maximumMeters` укажите границы высот до внесения поправок с учётом ещё не загруженных участков.
+
+```ts
+const terrain = map.createTerrainProvider({
+  sourceId: 'mountains',
+  tilingScheme: 'web-mercator',
+  tileSize: 256,
+  sampleLocation: 'cell-centers',
+  minZoom: 0,
+  maxZoom: 8,
+  bounds: { west: -180, east: 180, north: 85.05, south: -85.05 },
+  minimumMeters: -12000,
+  maximumMeters: 10000,
+  verticalReference: 'sphere',
+  encoding: 'terrarium',
+  load: async ({ z, x, y }, signal) => {
+    const response = await fetch(`/terrain/${z}/${x}/${y}.png`, { signal });
+    if (response.status === 204 || response.status === 404) return null;
+    if (!response.ok) throw new Error(`Elevation HTTP ${response.status}`);
+    return new Uint8Array(await response.arrayBuffer());
+  },
+});
+const stop = terrain.observeState().subscribe(() => {
+  const { loading, ready, noData, failed, error } = terrain.getState();
+  console.log({ loading, ready, noData, failed, error });
+});
+```
+
+Передайте в `fetch` параметр `signal`, полученный функцией `load`, чтобы карта могла отменить ненужные запросы. Если данных нет, верните `null`. При сбое запроса вызовите исключение. В `noData` входят и тайлы без единого пикселя с известной высотой.
+
+После сетевой ошибки вызовите `terrain.retry()` для повторной загрузки текущей области. До её завершения карта использует имеющиеся высоты. Если сбой произошёл при передаче результата карте, повторная попытка использует тот же результат. Значение `terrain.getState().limited` равно `true`, если ограничения памяти или числа тайлов влияют на охват или разрешение.
+
+Для `encoding` также допустимы `terrain-rgb`, `gsi-png` и `gsi-txt`. Если исходная система отсчёта высот `verticalReference` отличается от системы карты, укажите описанную ниже модель поправок, например `correction: { model, toReference: 'sphere' }`. В `toReference` задайте систему карты. Карта вносит поправки до заполнения краёв соседних тайлов.
+
+Вызовите `stop()` для отключения уведомлений и `terrain.release()` для удаления рельефа. Выбор другого рельефа или закрытие карты тоже останавливает загрузку. Для ручного выбора тайлов используйте `map.getSurfaceTileRequests(...)`, а для учёта диапазона высот зарегистрированного рельефа — `map.getTerrainTileRequests(...)`.
 
 В `data.heightGrids` доступны `createPng` для загрузки полученных PNG, `createTxt` и `createJson` для чтения текстовых или JSON-файлов с высотами. После приведения сеток к единому базису и сглаживания границ между соседними тайлами их можно передать в `registerTerrain` для отображения на карте. Для управления состоянием загрузки и повторных попыток на уровне каждого тайла используйте `createAcquisition` для хранения статуса загрузки и `map.updateTerrainAcquisition` для обновления необходимых тайлов. Обработка сетевых коммуникаций осуществляется приложением. [Открытая сетка](../../globe-map/src/height-grid-factory-types.ts)
 
