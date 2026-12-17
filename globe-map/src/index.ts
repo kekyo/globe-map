@@ -40,6 +40,11 @@ export type {
 } from './point-timeline-types.ts';
 export type { LinkedIconImage, LinkedIconUpdate } from './icon-types.ts';
 export type { LineLabel, LineLabelPath, LabelLayout } from './icon-types.ts';
+export {
+  readMvtMetadata,
+  type MvtZoomRange,
+  type MvtMetadata,
+} from './mvt-metadata.ts';
 export type { MvtViewFeatures } from './mvt-types.ts';
 export {
   heightGridSamplesFromRows,

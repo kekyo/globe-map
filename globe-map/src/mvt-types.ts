@@ -29,6 +29,14 @@ export type MvtSourceOptions = SourceMetadata & {
   readonly workerCount?: 0 | 1 | 2 | 3 | 4;
 } & (
     | {
+        /** Validated settings to reuse without repeating discovery. */
+        readonly metadata: import('./mvt-metadata.ts').MvtMetadata;
+        readonly urlTemplate?: never;
+        readonly tileJsonUrl?: never;
+        readonly minZoom?: never;
+        readonly maxZoom?: never;
+      }
+    | {
         /** Absolute or page-relative HTTP(S) URL containing {z}, {x} and {y}. */
         readonly urlTemplate: string;
         /** Lowest available zoom (default zero). */

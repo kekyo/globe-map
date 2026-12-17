@@ -4,6 +4,7 @@
 // https://github.com/kekyo/globe-map
 
 import type { MvtSourceOptions } from './mvt-types.ts';
+import { copyAttributions } from './state.ts';
 import { fetchMvtBytes } from './mvt-transfer.ts';
 import type { Attribution } from './types.ts';
 
@@ -56,6 +57,30 @@ const zoomRange = (minZoom: number, maxZoom: number) => {
 export const mvtConfiguration = (
   options: MvtSourceOptions
 ): MvtMetadata | string => {
+  if ('metadata' in options) {
+    if (
+      'tileJsonUrl' in options ||
+      'urlTemplate' in options ||
+      'minZoom' in options ||
+      'maxZoom' in options
+    )
+      throw new TypeError('Metadata supplies its own XYZ configuration.');
+    const info = options.metadata;
+    const range = zoomRange(info.minZoom, info.maxZoom);
+    const layers = info.layers && new Map<string, MvtZoomRange>();
+    if (layers)
+      for (const [name, bounds] of info.layers!) {
+        if (typeof name !== 'string' || !name)
+          throw new TypeError('Invalid TileJSON layer ID.');
+        layers.set(name, zoomRange(bounds.minZoom, bounds.maxZoom));
+      }
+    return {
+      ...range,
+      urlTemplate: url(info.urlTemplate, true, baseUrl()),
+      layers,
+      attributions: info.attributions && copyAttributions(info.attributions),
+    };
+  }
   if ('tileJsonUrl' in options) {
     if (
       'urlTemplate' in options ||
@@ -78,6 +103,8 @@ export const readMvtMetadata = async (
   address: string,
   signal: AbortSignal
 ): Promise<MvtMetadata> => {
+  signal.throwIfAborted();
+  url(address, false, baseUrl());
   const response = await fetchMvtBytes(address, signal, 'TileJSON');
   signal.throwIfAborted();
   const json = JSON.parse(new TextDecoder().decode(response.bytes));
@@ -111,10 +138,10 @@ export const readMvtMetadata = async (
       layers.has(layer.id)
     )
       throw new TypeError('Invalid TileJSON layer ID.');
-    layers.set(
-      layer.id,
-      zoomRange(layer.minzoom ?? range.minZoom, layer.maxzoom ?? range.maxZoom)
-    );
+    const limits = zoomRange(layer.minzoom ?? 0, layer.maxzoom ?? 22);
+    const low = Math.max(range.minZoom, limits.minZoom),
+      high = Math.min(range.maxZoom, limits.maxZoom);
+    if (low <= high) layers.set(layer.id, { minZoom: low, maxZoom: high });
   }
   return { ...metadata, layers };
 };
