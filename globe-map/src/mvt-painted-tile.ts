@@ -73,9 +73,15 @@ export const createMvtPaintCache = (
     theme: ReturnType<typeof mvtTheme>,
     zoom: number
   ) => {
+    const highlighted = theme.source.buildingHighlight?.footprintId;
     const rule = theme.source.layers[data.part.group]?.filter;
-    const key =
-      heightMode + fallback + (rule ? JSON.stringify([rule, zoom]) : '');
+    const key = JSON.stringify([
+      heightMode,
+      fallback,
+      highlighted,
+      rule,
+      rule ? zoom : 0,
+    ]);
     let variants = indices.get(data);
     if (!variants) indices.set(data, (variants = new Map()));
     let entry = variants.get(key);
@@ -106,7 +112,8 @@ export const createMvtPaintCache = (
           },
           heightMode,
           (properties) =>
-            theme.accepts(data.part.group, properties, 'polygon', zoom)
+            theme.accepts(data.part.group, properties, 'polygon', zoom),
+          highlighted
         );
         variants.set(key, (entry = { index, dispose, users: 0 }));
       } catch (error) {

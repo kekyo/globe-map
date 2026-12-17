@@ -117,7 +117,7 @@ uniform float nearPlane;
 uniform vec4 paint;
 flat in float brightness;
 #ifdef BUILDING_PALETTE
-uniform vec3 buildingColors[10];
+uniform vec3 buildingColors[11];
 uniform bool roofRim;
 uniform float focalPixels;
 #endif

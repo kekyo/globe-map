@@ -173,6 +173,11 @@ export type MvtTheme =
       readonly base?: 'light' | 'dark';
       /** Land/background RGB color, including tiles without any features. */
       readonly background?: string;
+      /** Highlight one tile-local footprint with a six-digit RGB color. */
+      readonly buildingHighlight?: {
+        /** ID from pickBuilding. */ readonly footprintId: string;
+        /** Opaque #rrggbb. */ readonly color: string;
+      };
       /** Drawing overrides keyed by exact source layer name. */
       readonly layers?: Readonly<Record<string, MvtLayerStyle>>;
     };
@@ -220,8 +225,22 @@ export interface MvtLayer extends Omit<RasterLayer, 'type' | 'source'> {
   /** Picks a roof, wall or flat footprint in the last drawn view. @param point Canvas CSS pixels.
    * @returns The selected footprint and its source feature reference, or undefined when no building is hit. */
   readonly pickBuilding: (point: ScreenPoint) => MvtBuildingHit | undefined;
-  /** Sets building presentation. @param mode Extruded solids or flat footprints. */
-  readonly setBuildingMode: (mode: MvtBuildingMode) => void;
+  /** Sets building presentation. @param mode Extruded solids or flat footprints.
+   * @param interpolation Height transition on the map clock. Omission switches immediately.
+   * @param timestampMs Command time in milliseconds. Defaults to performance.now(). */
+  readonly setBuildingMode: (
+    mode: MvtBuildingMode,
+    interpolation?: import('./interpolation-types.ts').InterpolationOptions,
+    timestampMs?: number
+  ) => void;
+  /** @returns Evaluated height multiplier between ground (0) and full height (1). */
+  readonly getBuildingScale: () => number;
+  /** Highlight a single footprint without changing source attributes.
+   * @param footprintId ID returned by pickBuilding, or null to clear. @param color Six-digit RGB color. */
+  readonly setBuildingHighlight: (
+    footprintId: string | null,
+    color?: string
+  ) => void;
   /** Restyles this display, retaining its source and camera. @param theme Built-in name or theme data. */
   readonly setTheme: (theme: MvtTheme) => void;
   /** Replaces label layout settings. Omitted properties return to their defaults. @param layout Orientation and road placement. */

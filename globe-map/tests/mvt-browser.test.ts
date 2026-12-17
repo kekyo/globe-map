@@ -540,12 +540,19 @@ it('draws measured roofs and walls above their footprints and applies a fallback
     })).map(([r,g,b])=>r>90 && r>3*g && r>3*b);
     const flatHit=layer.pickBuilding(center), outside=layer.pickBuilding(map.project(ll(1300,2048)));
     layer.setState({opacity:0});const transparent=layer.pickBuilding(center);layer.setState({opacity:1});
-    layer.setBuildingMode('extruded');await idle();const restored=sample();
+    const color=()=>harness.sample([[center.x,center.y]])[0].slice(0,3);
+    layer.setBuildingHighlight(flatHit.footprintId,'#00ff00');await idle();const green=color();
+    layer.setBuildingMode('extruded');await idle();const raised=color();
+    layer.setBuildingHighlight(null);await idle();const restored=sample();
     const [id]=source.getFeatureIds('buildings',0,1);const properties=source.getFeature('buildings',id).properties;
     layer.setFilter({exclude:['building','buildings']});await idle();const excluded=sample();
     let invalid=false;try{map.addLayer({...options,id:'bad',fallbackHeightMeters:-1});}catch{invalid=true;}
-    return {hits,detail,flatHit,outside,transparent,standard,withFallback,flat,footprints,restored,properties,excluded,invalid,reads,translucentPasses,opaquePasses};
+    return {green,raised,hits,detail,flatHit,outside,transparent,standard,withFallback,flat,footprints,restored,properties,excluded,invalid,reads,translucentPasses,opaquePasses};
   }`);
+  for (const [r, g, b] of [result.green, result.raised]) {
+    expect(g).toBeGreaterThan(90);
+    expect(r + b).toBeLessThan(g);
+  }
   expect(result.standard[0]).toBeGreaterThan(20);
   expect(result.opaquePasses.visible).toBeGreaterThan(0);
   expect(result.opaquePasses.depth).toBe(0);
@@ -2345,3 +2352,66 @@ it('picks only drawn symbols on the last frame and lets selection override prior
  }`);
   expect(hits).toEqual([17, 'town', 17, null]);
 });
+
+it('keeps a selected roof pickable through an animated reversal on video', async () => {
+  const evaluate = await openMvtBrowser();
+  await evaluate(`async()=>{
+    const ll = (x,y) => ({lng:(8192+x/4096)/16384*360-180,
+      lat:Math.atan(Math.sinh(Math.PI*(1-2*(8192+y/4096)/16384)))*180/Math.PI});
+    const map=await harness.mount({view:{lng:ll(2048,2048).lng,lat:ll(2048,2048).lat-680*Math.tan(46*Math.PI/180)/111319,z:680,bearing:0,pitch:46},lighting:{mode:'none'}},'video');
+    const bytes=await (await fetch('/tests/fixtures/mvt/streets-and-buildings.mvt')).arrayBuffer();
+    const original=window.fetch.bind(window);let reads=0;
+    window.fetch=async(url,init)=>{if(!String(url).includes('/scene/'))return await original(url,init);
+      const center=String(url).endsWith('/14/8192/8192');if(center)reads++;return new Response(center?bytes:new Uint8Array());};
+    const source=map.data.addSource({id:'scene',type:'mvt-xyz',urlTemplate:'/scene/{z}/{x}/{y}',maxZoom:14});
+    const style={fillColor:'#ff1010'},theme={background:'#112233',layers:{building:style,buildings:style}};
+    const options={id:'map',type:'mvt',source,theme,tileFadeDurationMs:0,filter:{include:['building','buildings']}};
+    const idle=()=>new Promise(r=>{const off=map.on('idle',()=>{off();r();});});
+
+ const layer=map.addLayer(options);
+ await idle();
+ const p=map.project(ll(1700,2048));
+ window.reverseRoof=async()=>{
+   const values=[];
+   let reversed=false;
+   const animation={mode:'feedback',durationMs:600};
+   const start=harness.startVideoMotion();
+   const done=idle();
+   const off=map.on('render',()=>{
+     const scale=layer.getBuildingScale();
+     const hit=layer.pickBuilding(p);
+     const [pixel]=harness.sample([[p.x,p.y]]);
+     values.push([scale,hit?.footprintId,pixel[0]]);
+     if(!reversed&&scale<.6){
+       reversed=true;
+       layer.setBuildingMode('extruded',animation,start+(1-scale)*animation.durationMs);
+     }
+   });
+   layer.setBuildingMode('flat',animation,start);
+   await done;off();
+   return values;
+ };
+ return true;
+ }`);
+  await evaluate.call('browser_start_video', {
+    filename: resolve('artifacts/mvt-browser/reverse-height.webm'),
+    size: { width: 800, height: 600 },
+    fps: 12,
+  });
+  try {
+    const frames = await evaluate('async()=>await window.reverseRoof()');
+    expect(frames.length).toBeGreaterThan(5);
+    expect(frames.at(-1)[0]).toBe(1);
+    expect(Math.min(...frames.map(([scale]: number[]) => scale))).toBeLessThan(
+      0.6
+    );
+    expect(frames[0][1]).toBeTruthy();
+    for (const [i, [scale, id, r]] of frames.entries()) {
+      expect(id).toBe(frames[0][1]);
+      expect(r).toBeGreaterThan(90);
+      if (i) expect(Math.abs(scale - frames[i - 1][0])).toBeLessThan(0.15);
+    }
+  } finally {
+    await evaluate.call('browser_stop_video', {});
+  }
+}, 180000);

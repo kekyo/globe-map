@@ -110,7 +110,10 @@ const highQualityShadows = document.querySelector<HTMLInputElement>(
 
 const updateLighting = () => {
   map.setLabelDepthMode(overlay.checked ? 'overlay' : 'scene');
-  vectorLayer.setBuildingMode(heights.checked ? 'extruded' : 'flat');
+  vectorLayer.setBuildingMode(heights.checked ? 'extruded' : 'flat', {
+    mode: 'feedback',
+    durationMs: 500,
+  });
   shading.disabled = shadows.disabled = !heights.checked;
   highQualityShadows.disabled = !heights.checked || !shadows.checked;
   map.setQuality({
@@ -245,6 +248,7 @@ const pointerPosition = (event: PointerEvent): ScreenPoint => {
 };
 const inspect = (point: ScreenPoint) => {
   const symbol = map.pickSymbol(point);
+  if (symbol) vectorLayer.setBuildingHighlight(null);
   if (symbol?.sourceLayer && symbol.featureId !== undefined) {
     const feature = map
       .getMvtFeatures(vectorSource)
@@ -263,6 +267,7 @@ const inspect = (point: ScreenPoint) => {
     }
   }
   const hit = tileType.value !== 'raster' && vectorLayer.pickBuilding(point);
+  vectorLayer.setBuildingHighlight(hit ? hit.footprintId : null, '#fda630');
   if (hit) {
     const feature = map
       .getMvtFeatures(vectorSource)

@@ -19,9 +19,13 @@ const byte = (x: number) =>
   );
 
 /** Builds the neutral and eight subtly tinted sRGB paints for a theme's building colour.
- * @param color Six-digit sRGB colour. @param edge Eight-digit sRGB outline with alpha.
+ * @param color Six-digit sRGB colour. @param edge Eight-digit sRGB outline with alpha. @param selection Optional footprint accent.
  * @returns Canvas fills and the matching WebGL palette with a final roof outline colour. */
-export const mvtBuildingPalette = (color: string, edge: string) => {
+export const mvtBuildingPalette = (
+  color: string,
+  edge: string,
+  selection: string | undefined = undefined
+) => {
   const n = parseInt(color.slice(1), 16);
   const r = linear(n >> 16),
     g = linear((n >> 8) & 255),
@@ -58,6 +62,10 @@ export const mvtBuildingPalette = (color: string, edge: string) => {
   for (let i = 0; i < 3; i++) {
     const ink = parseInt(edge.slice(1 + 2 * i, 3 + 2 * i), 16) / 255;
     channels.push(channels[i] + alpha * (ink - channels[i]));
+  }
+  if (selection) {
+    const n = Number.parseInt(selection.slice(1), 16);
+    channels.push((n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255);
   }
   const rgb = Float32Array.from(channels);
   return { css, rgb };

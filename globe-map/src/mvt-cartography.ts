@@ -1178,9 +1178,15 @@ export const drawMvtTile = async (
             top,
             id: source.footprintId,
           });
-        const color = palette
-          ? palette[footprints!.tints?.[shape.pathIndex] ?? 0]
-          : style.fillColor;
+        const highlight = theme.source.buildingHighlight;
+        const color =
+          highlight &&
+          'footprintId' in source &&
+          source.footprintId === highlight.footprintId
+            ? highlight.color
+            : palette
+              ? palette[footprints!.tints?.[shape.pathIndex] ?? 0]
+              : style.fillColor;
         if (
           batch &&
           shape.left > 0 &&

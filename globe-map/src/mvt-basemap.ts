@@ -4,6 +4,8 @@
 // https://github.com/kekyo/globe-map
 
 import { geometryLimit, type CoordinateCore } from './core.ts';
+import { createValueStore } from './value-store.ts';
+import type { InterpolationOptions } from './interpolation-types.ts';
 import { pickShell } from './camera-ray.ts';
 import type { ScreenPoint } from './types.ts';
 import type { MvtAddress } from './mvt-decoding.ts';
@@ -62,12 +64,16 @@ export const createMvtBasemap = (
   gl: WebGL2RenderingContext,
   changed: (selection: boolean) => void,
   failed: (error: Error) => void,
-  lastPointerInput: () => number
+  lastPointerInput: () => number,
+  clock: number
 ) => {
   let theme = mvtTheme(options.theme ?? 'light'),
     accepts = mvtLayerFilter(options.filter ?? null);
   let layout = resolveLabelLayout(options.labelLayout ?? {}, 'fixed');
   let buildingMode = mvtBuildingMode(options.buildingMode ?? 'extruded');
+  let targetMode = buildingMode;
+  let scale = buildingMode === 'flat' ? 0 : 1;
+  let transition: ReturnType<typeof createValueStore> | undefined;
   const fallback = options.fallbackHeightMeters ?? 0;
   const heightMode = options.fallbackHeightMode ?? 'fixed';
   if (heightMode !== 'fixed' && heightMode !== 'density')
@@ -291,7 +297,20 @@ export const createMvtBasemap = (
   };
   return {
     hasBuildings: () => activeBlocks.size !== 0,
-    pendingLabels: () => labels?.pending() ?? false,
+    pendingLabels: () => !!transition?.moving() || !!labels?.pending(),
+    advance: (time: number) => {
+      if (!transition) return;
+      transition.advance(time);
+      scale = transition.current()[0];
+      if (
+        !transition.moving() &&
+        targetMode === 'flat' &&
+        buildingMode !== 'flat'
+      ) {
+        buildingMode = 'flat';
+        invalidate();
+      }
+    },
     detailDisplay: (
       placement: () => RasterPlacement,
       terrain: Terrain,
@@ -305,7 +324,7 @@ export const createMvtBasemap = (
         gl,
         buildings,
         { heightProperty: 'top', baseProperty: 'base', tintProperty: 'tint' },
-        () => 1,
+        () => scale,
         (group) =>
           vectorPaint('fill', { color: theme.style(group, {}).fillColor }),
         placement,
@@ -515,9 +534,58 @@ export const createMvtBasemap = (
     },
     controls: {
       pickBuilding: (point: ScreenPoint) => pick?.(point),
-      setBuildingMode: (value: MvtBuildingMode) => {
-        if (buildingMode === value) return;
-        buildingMode = mvtBuildingMode(value);
+      getBuildingScale: () => scale,
+      setBuildingMode: (
+        value: MvtBuildingMode,
+        interpolation: InterpolationOptions | undefined,
+        time: number
+      ) => {
+        const next = mvtBuildingMode(value);
+        if (next === targetMode && !transition?.moving()) return;
+        // A slow frame can leave a gap between the displayed pose and the
+        // command timestamp. Reverse from that pose, not an unseen future sample.
+        const replacement = createValueStore(
+          core,
+          clock,
+          [scale],
+          [[0, 1]],
+          [0],
+          [0]
+        );
+        try {
+          replacement.apply(
+            [
+              {
+                value: next === 'extruded' ? 1 : 0,
+                interpolation: interpolation ?? null,
+              },
+            ],
+            time,
+            undefined
+          );
+        } catch (error) {
+          replacement.dispose();
+          throw error;
+        }
+        transition?.dispose();
+        transition = replacement;
+        scale = transition.current()[0];
+        targetMode = next;
+        // Keep the extrusions alive throughout the descent, including a reversal.
+        const mode = transition.moving() ? 'extruded' : next;
+        if (buildingMode !== mode) {
+          buildingMode = mode;
+          invalidate();
+        } else changed(false);
+      },
+      setBuildingHighlight: (footprintId: string | null, color = '#ffb020') => {
+        const next = mvtTheme({
+          ...theme.source,
+          buildingHighlight:
+            footprintId === null ? undefined : { footprintId, color },
+        });
+        if (next.key === theme.key) return;
+        theme = next;
         invalidate();
       },
       setLabelLayout: (value: LabelLayout) => {
@@ -562,6 +630,7 @@ export const createMvtBasemap = (
         },
       }),
     dispose: () => {
+      transition?.dispose();
       unsubscribe();
       setResident([]);
       pick = undefined;

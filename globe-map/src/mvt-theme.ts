@@ -272,7 +272,17 @@ export const mvtTheme = (input: MvtTheme) => {
   }
   const byName = <T>([a]: [string, T], [b]: [string, T]) =>
     a < b ? -1 : a > b ? 1 : 0;
+  const highlight = spec.buildingHighlight;
+  if (
+    highlight &&
+    (!highlight.footprintId || typeof highlight.footprintId !== 'string')
+  )
+    throw new TypeError('Invalid footprint ID.');
+  const buildingHighlight = highlight
+    ? { footprintId: highlight.footprintId, color: color(highlight.color) }
+    : undefined;
   const key = JSON.stringify([
+    buildingHighlight,
     spec.base ?? 'light',
     background.toLowerCase(),
     [...overrides]
@@ -306,6 +316,7 @@ export const mvtTheme = (input: MvtTheme) => {
     source: {
       base: spec.base ?? 'light',
       background,
+      buildingHighlight,
       layers: Object.fromEntries(overrides),
     },
     background,
@@ -321,7 +332,11 @@ export const mvtTheme = (input: MvtTheme) => {
       if (!entry)
         buildingPalettes.set(
           color,
-          (entry = mvtBuildingPalette(color, palette.buildingEdge))
+          (entry = mvtBuildingPalette(
+            color,
+            palette.buildingEdge,
+            buildingHighlight?.color
+          ))
         );
       return entry;
     },

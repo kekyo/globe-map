@@ -538,6 +538,8 @@ export const createLayerEngine = (
           | 'setFilter'
           | 'setLabelLayout'
           | 'setBuildingMode'
+          | 'getBuildingScale'
+          | 'setBuildingHighlight'
           | 'pickBuilding'
         >
       | undefined
@@ -973,7 +975,8 @@ export const createLayerEngine = (
         gl,
         changed,
         failed,
-        () => view?.lastPointerInput() ?? -Infinity
+        () => view?.lastPointerInput() ?? -Infinity,
+        clock
       );
       const runtime = rasterRuntime(generation, base.raster);
       let detach: (() => void) | undefined;
@@ -1011,9 +1014,21 @@ export const createLayerEngine = (
               if (layer && displayed(layer))
                 return base.controls.pickBuilding(point);
             },
-            setBuildingMode: (mode) => {
+            getBuildingScale: () => {
               assertActive();
-              base.controls.setBuildingMode(mode);
+              return base.controls.getBuildingScale();
+            },
+            setBuildingHighlight: (id, color) => {
+              assertActive();
+              base.controls.setBuildingHighlight(id, color);
+            },
+            setBuildingMode: (
+              mode,
+              interpolation,
+              time = performance.now()
+            ) => {
+              assertActive();
+              base.controls.setBuildingMode(mode, interpolation, time);
             },
             setLabelLayout: (value) => {
               assertActive();
@@ -1553,6 +1568,7 @@ export const createLayerEngine = (
       for (const state of displays) {
         const before = state.displayedBeforeTick;
         state.appearance.advance(timestamp);
+        state.source.basemap?.advance(timestamp);
         state.icon?.linked.advance(timestamp);
         state.featureScales?.advance(timestamp);
         const after = displayed(state);
