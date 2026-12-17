@@ -2152,3 +2152,88 @@ it('shows a GeoJSON icon, road, building and open courtyard in the same frame', 
     hidden: [icon, wall, wall, ground],
   });
 });
+
+it('measures WebGL draws in one observed view without changing its pixels or the second view', async () => {
+  await client.callTool({
+    name: 'browser_navigate',
+    arguments: { url: origin + '/tests/browser.html' },
+  });
+  const output = await client.callTool({
+    name: 'browser_evaluate',
+    arguments: {
+      function: `async()=>{
+      const {createObservedGlobeData}=await import('/src/benchmark.ts');
+      const data=await createObservedGlobeData();
+      const a=harness.canvas, b=a.cloneNode(false);
+      document.body.append(b);
+      const options={view:{lng:0,lat:0,z:11000000,bearing:0,pitch:0},lighting:{mode:'none'}};
+      const gl=a.getContext('webgl2',{antialias:true,alpha:false});
+      const draw=gl.drawArrays;
+      const open=canvas=>data.createObservedView(canvas,{...options,stars:{enabled:canvas===a}},()=>{},()=>{});
+      const first=open(a),second=open(b);
+      const paint=async view=>await new Promise(resolve=>{
+        const off=view.map.on('idle',()=>{
+          off();
+          resolve(view===first?harness.sample([[400,300],[410,320],[320,300]]):[]);
+        });
+        view.map.resize();
+      });
+      try {
+        first.map.setGroundColor('#aa6633');
+        const before=await paint(first);
+        await paint(second);
+        const active=first.startGpuMeasurement(), parallel=second.startGpuMeasurement();
+        const [during]=await Promise.all([paint(first),paint(second)]);
+        const [measured,other]=await Promise.all([active.stop(),parallel.stop()]);
+        const after=await paint(first);
+        const interrupted=first.startGpuMeasurement();
+        await paint(first);
+        const ext=gl.getExtension('WEBGL_lose_context');
+        await new Promise(resolve=>{
+          const off=first.map.on('contextlost',()=>{off();resolve();});
+          ext.loseContext();
+        });
+        const lost=first.resources().gpu;
+        await new Promise(requestAnimationFrame);
+        await new Promise(resolve=>{
+          const off=first.map.on('idle',()=>{off();resolve();});
+          ext.restoreContext();
+        });
+        const restored=first.startGpuMeasurement();
+        await paint(first);
+        const old=await interrupted.stop(), fresh=await restored.stop();
+        const last=first.startGpuMeasurement();
+        await paint(first);
+        first.map.release();
+        return {before,during,after,measured,other,lost,old,fresh,last:await last.stop(),
+          clean:first.resources().gpu,unchanged:gl.drawArrays===draw};
+      } finally {
+        first.map.release(); second.map.release(); data.release(); b.remove();
+      }
+    }`,
+    },
+  });
+  expect(output.isError, JSON.stringify(output)).not.toBe(true);
+  const text = (output.content as { text: string }[])[0].text;
+  const result = JSON.parse(text.split('### Result\n')[1].split('\n###')[0]);
+  expect(result.before[0]).toEqual([170, 102, 51, 255]);
+  expect(result.during).toEqual(result.before);
+  expect(result.after).toEqual(result.before);
+  expect(result.unchanged).toBe(true);
+  expect(result.measured.drawArrays).toBeGreaterThan(0);
+  expect(result.measured.programs).toBeGreaterThan(0);
+  expect(result.measured.textureBytes).toBeGreaterThan(0);
+  expect(result.measured.samples.length).toBeGreaterThan(0);
+  // Only the first view has a star field. A resize observer may schedule an
+  // extra frame on either canvas without changing this distinction.
+  expect(result.measured.drawArraysInstanced).toBeGreaterThan(0);
+  expect(result.other.drawArraysInstanced).toBe(0);
+  expect(result.other.drawArrays).toBeGreaterThan(0);
+  expect(result.other.samples.length).toBeGreaterThan(0);
+  expect(result.old.status).toBe('context-lost');
+  expect(result.fresh.status).toBe('complete');
+  expect(result.fresh.samples.length).toBeGreaterThan(0);
+  expect(result.last.status).toBe('released');
+  for (const state of [result.clean, result.lost])
+    expect(state).toMatchObject({ programs: 0, textureBytes: 0 });
+});

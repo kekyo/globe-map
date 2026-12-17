@@ -4,7 +4,7 @@
 // https://github.com/kekyo/globe-map
 
 /** Injected browser scheduling for deterministic, nonblocking timer tests. */
-export interface TerrainSummaryGpuTiming {
+export interface GpuTiming {
   /** Monotonic milliseconds. */
   readonly now: () => number;
   /** Yields to a later animation callback without scheduling map rendering. */
@@ -14,7 +14,7 @@ export interface TerrainSummaryGpuTiming {
 }
 
 /** Completed query outcome; failed or unavailable measurements never become zero. */
-export interface TerrainSummaryGpuSample {
+export interface GpuSample {
   /** Caller-supplied frame start, in page-clock milliseconds. */
   readonly at: number;
   /** Full GL interval milliseconds, present only for a valid result. */
@@ -42,9 +42,9 @@ export interface TerrainSummaryGpuSample {
  * Query collection never calls finish/readPixels or requests map rendering.
  * https://registry.khronos.org/OpenGL/extensions/EXT/EXT_disjoint_timer_query.txt
  */
-export const createTerrainSummaryGpuTimer = (
+export const createGpuTimer = (
   gl: WebGL2RenderingContext,
-  timing: TerrainSummaryGpuTiming,
+  timing: GpuTiming,
   timeoutMs: number
 ) => {
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0)
@@ -56,7 +56,7 @@ export const createTerrainSummaryGpuTimer = (
   interface Pending {
     readonly at: number;
     query: WebGLQuery | null;
-    sample: TerrainSummaryGpuSample | null;
+    sample: GpuSample | null;
   }
   const pending: Pending[] = [];
   // A deletion exception must not lose a handle when its error sample is consumed.
@@ -69,7 +69,7 @@ export const createTerrainSummaryGpuTimer = (
     error instanceof Error ? error.message : String(error);
   const finish = (
     item: Pending,
-    status: TerrainSummaryGpuSample['status'],
+    status: GpuSample['status'],
     ms: number | null,
     error: string | null
   ): void => {
@@ -125,14 +125,14 @@ export const createTerrainSummaryGpuTimer = (
     }
   };
   const collect = (): void => {
-    const outstanding = pending.filter((item) => !item.sample);
+    const outstanding = [...owned].filter((item) => !item.sample);
     if (!outstanding.length) return;
     const disjoint = Boolean(gl.getParameter(extension!.GPU_DISJOINT_EXT));
     for (const item of outstanding) {
       if (disjoint) finish(item, 'disjoint', null, null);
       else if (gl.getQueryParameter(item.query!, gl.QUERY_RESULT_AVAILABLE)) {
-        const ns = Number(gl.getQueryParameter(item.query!, gl.QUERY_RESULT));
-        if (!Number.isFinite(ns) || ns < 0)
+        const ns: unknown = gl.getQueryParameter(item.query!, gl.QUERY_RESULT);
+        if (typeof ns !== 'number' || !Number.isFinite(ns) || ns < 0)
           throw new Error('Invalid GPU query duration.');
         finish(item, 'ready', ns / 1_000_000, null);
       }
@@ -172,6 +172,15 @@ export const createTerrainSummaryGpuTimer = (
         abort(error);
       }
     },
+    /** Releases completed queries between frames without blocking submission. */
+    poll: (): void => {
+      if (active || disposed || draining || !owned.size) return;
+      try {
+        collect();
+      } catch (error) {
+        abort(error);
+      }
+    },
     /** Ends the active frame interval without waiting for its result. */
     end,
     /** Ends any active frame and asynchronously consumes results since the previous drain.
@@ -180,7 +189,7 @@ export const createTerrainSummaryGpuTimer = (
      * a suspended RAF. Disposal wakes this operation with cancelled samples. Concurrent
      * drains reject; no new frames may begin until this drain returns.
      */
-    drain: async (): Promise<readonly TerrainSummaryGpuSample[]> => {
+    drain: async (): Promise<readonly GpuSample[]> => {
       if (draining) throw new Error('GPU timer is already draining.');
       draining = true;
       let unschedule: (() => void) | undefined;

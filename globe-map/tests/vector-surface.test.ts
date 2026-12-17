@@ -277,8 +277,9 @@ it.each([
     const initial = run.samples[0],
       release = run.samples.at(-1)!;
     expect(release.shapes.bytes).toBe(run.base.bytes);
-    expect(release.gpuStorage.bytes).toBe(0);
-    expect(initial.gpuStorage.bytes).toBeGreaterThan(0);
+    // The main RGBA8 resolve texture outlives all layers until the view closes.
+    expect(release.gpuStorage.bytes).toBe(run.sceneColorBytes);
+    expect(initial.gpuStorage.bytes).toBeGreaterThan(run.sceneColorBytes);
     expect(initial.indexedDraws).toBeGreaterThan(0);
     const repeat = run.samples.filter((s) => s.label === 'redraw');
     expect(repeat.every((s) => s.textureBytes === 0)).toBe(true);

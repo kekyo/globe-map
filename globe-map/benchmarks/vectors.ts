@@ -8,8 +8,6 @@ import type { FrameMeasurement } from '../src/measurement.ts';
 import type { VectorData, VectorPath } from '../src/vector-types.ts';
 import type { WasmVariant, RasterSource } from '../src/types.ts';
 import type { HeightGrid } from '../src/terrain-types.ts';
-import { createTerrainSummaryGpuTimer } from '../tests/terrain-summary-gpu-timer.ts';
-import { observeVectorGpu } from './vector-gpu-observation.ts';
 import { getSceneSampleCount } from '../src/scene-target.ts';
 
 const rectangle = (
@@ -125,22 +123,7 @@ const run = async (
   const renderer = String(
     gl.getParameter(debug?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER)
   );
-  const gpuSnapshot = observeVectorGpu(gl);
-  const newTimer = () =>
-    createTerrainSummaryGpuTimer(
-      gl,
-      {
-        now: () => performance.now(),
-        nextFrame,
-        scheduleTimeout: (callback, ms) => {
-          const id = setTimeout(callback, ms);
-          return () => clearTimeout(id);
-        },
-      },
-      5000
-    );
-  let timer = newTimer(),
-    measuring = false;
+  let measuring = false;
   let frame: FrameMeasurement | undefined,
     frames = 0;
   let measuredFrames: FrameMeasurement[] = [];
@@ -158,13 +141,10 @@ const run = async (
       frame = value;
       frames++;
       if (measuring) {
-        timer.end();
         if (value) measuredFrames.push(value);
       }
     },
-    () => {
-      if (measuring) timer.begin(performance.now());
-    }
+    () => {}
   );
   const map = observed.map,
     errors: string[] = [];
@@ -201,16 +181,15 @@ const run = async (
   }[] = [];
   const measure = async (label: string, action: () => void) => {
     measuredFrames = [];
-    const before = gpuSnapshot();
+    const interval = observed.startGpuMeasurement();
     measuring = true;
     try {
       await settle(action);
     } finally {
       measuring = false;
     }
-    const times = await timer.drain(),
-      gpu = times.at(-1);
-    const after = gpuSnapshot();
+    const after = await interval.stop(),
+      gpu = after.samples.at(-1);
     samples.push({
       label,
       cpuMs: frame?.cpuMs ?? 0,
@@ -222,11 +201,14 @@ const run = async (
         (sum, f) => sum + (f.operations.gm_vector_select?.ms ?? 0),
         0
       ),
-      gpuStorage: { bytes: after.bytes, peakBytes: after.peakBytes },
-      indexedDraws: after.draws - before.draws,
-      uniformLookups: after.uniformLookups - before.uniformLookups,
-      programCreations: after.programCreations - before.programCreations,
-      submitMs: after.drawMs - before.drawMs,
+      gpuStorage: {
+        bytes: after.textureBytes,
+        peakBytes: after.peakTextureBytes,
+      },
+      indexedDraws: after.drawElements,
+      uniformLookups: after.uniformLookups,
+      programCreations: after.programCreations,
+      submitMs: after.submitMs,
       triangles: measuredFrames.reduce(
         (sum, f) => sum + (f.work.vectorTriangles ?? 0),
         0
@@ -352,7 +334,6 @@ const run = async (
         fill.setPlacement({ mode: 'terrain' });
         line.setState({ visible: true });
       });
-      timer.dispose();
       const ext = gl.getExtension('WEBGL_lose_context')!;
       await new Promise<void>((resolve) => {
         const off = map.on('contextlost', () => {
@@ -369,7 +350,6 @@ const run = async (
         });
         ext.restoreContext();
       });
-      timer = newTimer();
       restored = await pixels();
       if (wasm === 'scalar') {
         const overlay = map.addLayer({
@@ -476,6 +456,7 @@ const run = async (
       renderer,
       userAgent: navigator.userAgent,
       samplesPerPixel: getSceneSampleCount(gl),
+      sceneColorBytes: gl.drawingBufferWidth * gl.drawingBufferHeight * 4,
       importMs: input!.cpuMs,
       buildMs: input!.operations.gm_vector_build?.ms ?? 0,
       idleFrames,
@@ -492,7 +473,6 @@ const run = async (
       errors,
     };
   } finally {
-    timer.dispose();
     map.release();
     dataset.release();
   }
