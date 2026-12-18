@@ -5,8 +5,16 @@
 
 import { BinaryWriter } from '@bufbuild/protobuf/wire';
 
-/** Three disjoint station buildings in one feature, one courtyard and a named POI. */
-export const stationTile = (centerX: number, centerY: number) => {
+/** Three disjoint station buildings in one feature, one courtyard and a named POI.
+ * @param centerX Station centre in tile coordinates.
+ * @param centerY Station centre in tile coordinates.
+ * @param heightMeters Optional measured roof height. Omit for fallback height tests.
+ * @returns Encoded buildings and point of interest. */
+export const stationTile = (
+  centerX: number,
+  centerY: number,
+  heightMeters?: number
+) => {
   const cx = Math.round(centerX),
     cy = Math.round(centerY);
   const geometry = new BinaryWriter();
@@ -49,11 +57,12 @@ export const stationTile = (centerX: number, centerY: number) => {
   ]);
   const tile = new BinaryWriter();
   const layer = (name: string, type: number, commands: Uint8Array) => {
+    const measured = name === 'buildings' && heightMeters !== undefined;
     const feature = new BinaryWriter()
       .uint32(8)
       .uint64(9007199254740993n)
       .uint32(18)
-      .bytes(Uint8Array.of(0, 0))
+      .bytes(measured ? Uint8Array.of(0, 0, 1, 1) : Uint8Array.of(0, 0))
       .uint32(24)
       .uint32(type)
       .uint32(34)
@@ -73,11 +82,16 @@ export const stationTile = (centerX: number, centerY: number) => {
       .uint32(26)
       .string('name')
       .uint32(34)
-      .bytes(value)
-      .uint32(40)
-      .uint32(4096)
-      .finish();
-    tile.uint32(26).bytes(layer);
+      .bytes(value);
+    if (measured) {
+      const height = new BinaryWriter()
+        .uint32(10)
+        .string(String(heightMeters))
+        .finish();
+      layer.uint32(26).string('height').uint32(34).bytes(height);
+    }
+    layer.uint32(40).uint32(4096);
+    tile.uint32(26).bytes(layer.finish());
   };
   layer('buildings', 3, geometry.finish());
   layer('pois', 1, new BinaryWriter().uint32(9).sint32(cx).sint32(cy).finish());
