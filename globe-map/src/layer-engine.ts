@@ -1870,7 +1870,10 @@ export const createLayerEngine = (
         }
       }
 
-      const symbols = createSymbolFrame(lighting);
+      const symbols = createSymbolFrame(
+        lighting,
+        terrainActive ? view?.camera : undefined
+      );
       for (const layer of layers) {
         if (
           !displayed(layer) ||

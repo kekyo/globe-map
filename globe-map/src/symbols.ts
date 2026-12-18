@@ -123,7 +123,7 @@ const surfaceSymbol = (
     }));
   return {
     points,
-    contains: (p: ScreenPoint) => {
+    contains: (p: ScreenPoint, terrainDepth: number) => {
       for (let i = 2; i < points.length; i++) {
         const a = points[0],
           b = points[i - 1],
@@ -134,7 +134,13 @@ const surfaceSymbol = (
           v = cross(c, a, p) / area,
           w = cross(a, b, p) / area;
         if (u < 0 || v < 0 || w < 0) continue;
-        if (!sphere) return true;
+        const depthAtPoint =
+          1 / (a.inverse * u + b.inverse * v + c.inverse * w);
+        if (!sphere)
+          return (
+            depthAtPoint <=
+            terrainDepth + Math.max(0.001, terrainDepth * 0.000001)
+          );
         // Match the sphere test in icon-renderer, including the contact tolerance.
         const [tx, ty, , , , altitude, cx, cy, cz] = sphere;
         const x = ((2 * p.x) / width - 1) * tx,
@@ -144,22 +150,25 @@ const surfaceSymbol = (
         const d = dot * dot - (1 + x * x + y * y) * k;
         if (dot <= 0 || d < 0) return true;
         const depth = k / (dot + Math.sqrt(d));
-        return (
-          1 / (a.inverse * u + b.inverse * v + c.inverse * w) <=
-          depth + Math.max(0.001, depth * 0.000001)
-        );
+        return depthAtPoint <= depth + Math.max(0.001, depth * 0.000001);
       }
       return false;
     },
   };
 };
 
-type Probe = (point: ScreenPoint) => SymbolHit | undefined;
+type Probe = (
+  point: ScreenPoint,
+  terrainDepth: number
+) => SymbolHit | undefined;
 type Register = Candidate & { reject: () => void };
 /** Captures the exact screen strips and draw order of one view.
- * @param draw Common view uniforms for the presented frame. @returns Frame-local placement and hit queries. */
+ * @param draw Common view uniforms for the presented frame.
+ * @param terrainCamera Projection bound to the displayed terrain, when active.
+ * @returns Frame-local placement and hit queries. */
 export const createSymbolFrame = (
-  draw: import('./draw-frame.ts').DrawFrame
+  draw: import('./draw-frame.ts').DrawFrame,
+  terrainCamera: import('./camera.ts').Camera | undefined
 ) => {
   const [width, height] = draw.values(27, 2);
   let sphere: Float32Array | undefined;
@@ -247,7 +256,7 @@ export const createSymbolFrame = (
             });
         }
       }
-      icons.push((p) => {
+      icons.push((p, terrainDepth) => {
         // A heap growth detaches typed arrays without changing the prepared geometry.
         // Rebind them on demand and never read a replacement frame or a recycled ID.
         const view = frame.indices.byteLength ? frame : readFrame();
@@ -260,7 +269,19 @@ export const createSymbolFrame = (
           if (!projected) continue;
           if (Array.isArray(projected)) {
             if (!insideSymbol(projected, p)) continue;
-          } else if (!projected.contains(p)) continue;
+            // Interpolate reciprocal depth only at covered pixels. A raised marker
+            // can be in front of the terrain at one edge and behind it at the other.
+            if (
+              Number.isFinite(terrainDepth) &&
+              !surfaceSymbol(
+                view.corners.subarray(slot * 16, slot * 16 + 16),
+                width,
+                height,
+                undefined
+              ).contains(p, terrainDepth)
+            )
+              continue;
+          } else if (!projected.contains(p, terrainDepth)) continue;
           const id = points.symbolId(slot, epoch);
           if (id !== undefined)
             return {
@@ -279,9 +300,13 @@ export const createSymbolFrame = (
     },
     pick: (p: ScreenPoint) => {
       if (!(p.x >= 0 && p.y >= 0 && p.x < width && p.y < height)) return;
+      // Use the displayed mesh. A sample at the anchor misses intervening slopes.
+      const ground = icons.length ? terrainCamera?.unproject(p) : undefined;
+      const terrainDepth =
+        1 / ((ground && terrainCamera?.projectLine(ground)?.inverseDepth) ?? 0);
       for (const probes of [labels, icons])
         for (let i = probes.length - 1; i >= 0; i--) {
-          const hit = probes[i](p);
+          const hit = probes[i](p, terrainDepth);
           if (hit) return { ...hit };
         }
     },
