@@ -8,6 +8,13 @@ Enregistrez les fournisseurs de tuiles de carte et les coordonnées des points e
 
 | Ce que vous souhaitez faire | API à appeler | Utilisation |
 | --- | --- | --- |
+| Consulter les couches avant d’ouvrir la carte | `readMvtMetadata` | [Tuiles vectorielles](./sources-and-layers.md) |
+| Charger les tuiles d’altitude de la vue | `map.createTerrainProvider` | [Terrain](./terrain-and-heights.md) |
+| Importer des objets GeoJSON | `convertGeoJson`, `source.replaceGeometry` | [Vecteurs](./vector-layers.md) |
+| Filtrer les objets et raccorder les lignes | `setFeatureFilter`, `getDisplayedFeatureIds`, `getJoinedLines` | [Tuiles vectorielles](./sources-and-layers.md) |
+| Sélectionner les icônes et les libellés | `map.setSymbolLayout`, `map.pickSymbol` | [Points et icônes](./points-and-icons.md) |
+| Animer et surligner les bâtiments | `setBuildingMode`, `getBuildingScale`, `setBuildingHighlight` | [Tuiles vectorielles](./sources-and-layers.md) |
+| Mesurer les appels de dessin et le temps GPU | `view.startGpuMeasurement`, `view.resources` | [Rendu](./rendering.md) |
 | Afficher l'attribution en superposant des tuiles de carte | `data.addSource`, `map.addLayer`, `map.getAttributions` | [Sources et couches](./sources-and-layers.md) |
 | Mettre à jour les coordonnées et les attributs d'un point et changer son icône | `updateMany` de la source de points, `observePoint`, et `setFeatureStyles` de la couche d'icônes | [Points et icônes](./points-and-icons.md) |
 | Afficher des routes et des bâtiments, et lire leurs attributs au clic | `replaceFeatures` de la source vectorielle, `pickExtrusion` de la couche et `pickBuilding` de la carte en tuiles | [Entités géographiques fournies par vous-même](./vector-layers.md) · [Entités géographiques dans les tuiles distribuées](./sources-and-layers.md#consulter-les-attributs-des-entités-chargées) |

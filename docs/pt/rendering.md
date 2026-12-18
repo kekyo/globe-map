@@ -107,6 +107,52 @@ Registra 30 quadros, excluindo os primeiros 5 quadros. Ao completar a execução
 
 Se você deseja medir fontes ou operações de câmera usadas na prática no aplicativo, utilize o mesmo `globe-map/benchmark` com `createObservedGlobeData`. Registre os dados, crie uma vista com `createObservedView` e inicie o registro com `setRecording(true)` no valor de retorno, assim, você receberá os valores de medição para cada quadro via callback. Com `resources()`, é possível verificar a memória e os recursos de renderização naquele momento. Se você deseja medir apenas o cálculo do tempo de reprodução ou das marcas de escala, utilize `createObservedTimelineCalculation` e `createObservedTimelineMarksCalculation`. [Argumentos e valores de retorno da API de medição](../../globe-map/src/benchmark.ts)
 
+## Medir comandos de desenho e tempo de GPU
+
+Chame `startGpuMeasurement()` em uma vista criada com `createObservedView`. Este exemplo mede a primeira renderização em um novo canvas. É possível medir cada vista independentemente de `setRecording`.
+
+```ts
+import { createObservedGlobeData } from 'globe-map/benchmark';
+
+const surface = document.createElement('canvas');
+surface.style.cssText = 'display: block; width: 320px; height: 200px';
+canvas.after(surface);
+const dataset = await createObservedGlobeData();
+const view = dataset.createObservedView(surface, {
+  view: { lng: 0, lat: 0, z: 12000000, bearing: 0 },
+}, () => {}, () => {});
+try {
+  const interval = view.startGpuMeasurement();
+  await new Promise<void>((resolve) => {
+    const off = view.map.on('idle', () => {
+      off();
+      resolve();
+    });
+  });
+  const result = await interval.stop();
+  console.log(result.drawArrays, result.drawElements, result.submitMs);
+  console.log(result.peakTextureBytes, result.samples, result.status);
+} finally {
+  view.map.release();
+  dataset.release();
+}
+```
+
+`stop()` interrompe a contagem imediatamente. Aguarde o resultado antes de começar outra medição. O limite de espera padrão é de cinco segundos. Use `startGpuMeasurement(1000)` para reduzi-lo a um segundo.
+
+| Métrica | Interpretação |
+| --- | --- |
+| Comandos de desenho | `drawArrays` e `drawElements` contam os comandos comuns. `drawArraysInstanced` e `drawElementsInstanced` contam os comandos que desenham várias instâncias. |
+| Tempo de CPU | `submitMs` soma os milissegundos gastos no envio desses quatro tipos de comando. |
+| Programas | `programCreations` conta os programas criados durante a medição e `programs` os que restam ao final. |
+| Capacidade das texturas | `textureBytesAtStart`, `textureBytes` e `peakTextureBytes` indicam os valores inicial, final e máximo em bytes. |
+
+O cálculo da capacidade lógica usa as dimensões e os formatos das texturas 2D RGBA8, RGBA32F, R32F e R32UI. Inclui os níveis de resolução reduzida e a imagem de cores da cena. Exclui a profundidade e os buffers de renderização. A memória física da GPU e a memória do WebAssembly são medidas separadamente. `view.resources().gpu` informa a capacidade e o número de programas atuais mesmo fora de uma medição.
+
+`samples` reúne os quadros em ordem. Quando `status` é `ready`, `ms` indica o tempo decorrido na GPU em milissegundos, incluindo a espera entre comandos. Nos demais casos, `ms` é `null` e `status` indica o motivo. Por exemplo, `unsupported` indica a ausência da [extensão de temporização do WebGL](https://registry.khronos.org/webgl/extensions/EXT_disjoint_timer_query_webgl2/), `disjoint` uma descontinuidade do relógio e `timeout` o fim do prazo. Evite outras consultas de tempo simultâneas no mesmo contexto WebGL.
+
+O valor normal de `result.status` é `complete`. Se o contexto for perdido, o valor passa a `context-lost`. Se a vista for fechada, passa a `released`. Em ambos os casos, as consultas pendentes são canceladas. Após restaurar o contexto, você pode iniciar outra medição.
+
 ## Relação de sobreposição entre edifícios e rótulos
 
 Por padrão, se houver um edifício à frente, as partes dos nomes de locais e de ruas que se sobrepõem ao edifício ficam ocultas. O tamanho do texto é constante na tela. Os nomes de locais e de ruas em formato MVT e os símbolos de POI estão orientados para a câmera de acordo com a profundidade do ponto onde foram posicionados. As imagens alinhadas ao longo de um trajeto definidas com `setLineLabels()` seguem a profundidade ao longo do trajeto. Os caracteres contidos em imagens raster são renderizados na superfície terrestre junto com a imagem.

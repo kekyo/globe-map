@@ -196,6 +196,15 @@ it('shares one tile across independent named layers, publishes original features
         ?.properties.ele
     ).toBe(375);
     expect(() => source.release()).toThrow();
+    expect(lines.getDisplayedFeatureIds()).toEqual([ids[1]]);
+    lines.setFeatureFilter(['==', ['geometry-type'], 'polygon']);
+    expect(lines.getDisplayedFeatureIds()).toEqual([]);
+    expect(area.getDisplayedFeatureIds()).toEqual([ids[2]]);
+    expect(() => lines.setFeatureFilter(['!', 2])).toThrow();
+    expect(lines.getDisplayedFeatureIds()).toEqual([]);
+    lines.setFeatureFilter(null);
+    expect(lines.getDisplayedFeatureIds()).toEqual([ids[1]]);
+    expect(load).toHaveBeenCalledTimes(1);
     area.release();
     expect(source.getFeatureIds('survey areas', 0, 100)).toHaveLength(3);
     lines.release();
@@ -699,3 +708,41 @@ it('reads just the painted point attributes after eviction, including after a he
   }
   expect(() => owner.data.pointFeature!(0)).toThrow(/disposed/);
 });
+
+it.each(['scalar', 'simd'] as const)(
+  'reverses the automatic building scale from the current frame (%s)',
+  async (mode) => {
+    const core = await createCore(mode);
+    const engine = createLayerEngine(
+      core,
+      {} as WebGL2RenderingContext,
+      () => {},
+      () => {},
+      () => {}
+    );
+    try {
+      const source = engine.addSource({
+        id: 'base',
+        type: 'mvt-xyz',
+        urlTemplate: '/scene/{z}/{x}/{y}',
+        maxZoom: 0,
+      });
+      const base = engine.addLayer({ id: 'map', source, type: 'mvt' });
+      const duration = { mode: 'feedback' as const, durationMs: 1000 };
+      engine.advance(100);
+      base.setBuildingMode('flat', duration, 100);
+      engine.advance(500);
+      expect(base.getBuildingScale()).toBeCloseTo(0.6, 5);
+      base.setBuildingMode('extruded', duration, 600);
+      engine.advance(1100);
+      expect(base.getBuildingScale()).toBeCloseTo(0.8, 5);
+      engine.advance(1600);
+      expect(base.getBuildingScale()).toBe(1);
+      expect(() => base.setBuildingHighlight('part', '#bad')).toThrow();
+      base.setBuildingMode('flat', undefined, 1600);
+      expect(base.getBuildingScale()).toBe(0);
+    } finally {
+      engine.dispose();
+    }
+  }
+);

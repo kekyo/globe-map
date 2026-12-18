@@ -138,6 +138,23 @@ OpenStreetMap の公式タイルを利用するときは、地図上に著作権
 
 タイルの URL を直接使う場合は、`tileJsonUrl` を `urlTemplate: 'https://vector.openstreetmap.org/shortbread_v1/{z}/{x}/{y}.mvt'` に置き換えてください。この場合はズーム範囲と出典もソースに指定します。このサーバーでは `minZoom: 0`、`maxZoom: 14` とし、`attributions` に OpenStreetMap の文言とリンク先を登録します。
 
+### 地図を開く前に配信レイヤーを調べる
+
+`readMvtMetadata` はタイルの配信設定を記した TileJSON を読みます。地図タイルは取得しません。配信元を選び直したときは、前の読み込みを `controller.abort()` で中止できます。
+
+```ts
+import { readMvtMetadata } from 'globe-map';
+
+const controller = new AbortController();
+const metadata = await readMvtMetadata(tileJsonUrl, controller.signal);
+for (const [name, range] of metadata.layers ?? []) {
+  console.log(name, range.minZoom, range.maxZoom);
+}
+const source = data.addSource({ id: 'streets', type: 'mvt-xyz', metadata });
+```
+
+`metadata.layers` が `undefined` なら配信元が一覧を省いています。空の一覧なら利用できる層がありません。各層のズーム範囲は配信元の範囲と重なる部分です。取得済みの設定をソースに渡すと、TileJSON を再取得せずに使えます。
+
 ### 建物の高さを指定する
 
 `building` と `buildings` レイヤーでは、屋根の高さに `render_height` または `height` を使います。底面の高さは `render_min_height` または `min_height` で、省略時は 0 m です。どちらも地表からの高さを表します。たとえば屋根が 95 m、底面が 15 m なら、側面は地表から 15 m の位置から 95 m の位置まで続きます。[OpenMapTiles の建物属性](https://openmaptiles.org/schema/#building)
@@ -159,6 +176,10 @@ OSM デモと同じ推定表示にするには、正の基準高と `fallbackHei
 高さを推定した建物では、立体表示の範囲を決めるときに `fallbackHeightMeters` で指定した共通の基準高を使います。屋根や側面、影は棟ごとの推定高で描きます。
 
 `pickBuilding` が返す `height` には、その棟の屋根高 `roofMeters` と基部の高さ `baseMeters` がメートル単位で入ります。屋根高を補った棟では `estimated` が `true` です。平面表示でも設定高を取得できます。立体として有効な高さがない場合、`height` は省略されます。
+
+高さを徐々に変えるには、`basemap.setBuildingMode('flat', { mode: 'feedback', durationMs: 500 })` のように補間を指定します。途中で立体表示に戻すと、表示中の倍率から上昇します。`getBuildingScale()` は平面で 0、立体で 1、その間は現在の倍率を返します。
+
+`pickBuilding` が返した建物の外形を `basemap.setBuildingHighlight(hit.footprintId, '#ff9900')` で強調できます。解除するには `basemap.setBuildingHighlight(null)` を呼びます。強調色はこのビューのこのレイヤーにだけ適用します。
 
 ### テーマと表示するレイヤーを選ぶ
 
@@ -197,6 +218,39 @@ const roads = map.addLayer({
 ```
 
 `roads.setState({ visible: false })` で道路だけを隠せます。面を個別に塗るときは `fill`、点に独自の画像を置くときは `icons` を指定します。基本地図と個別レイヤーは同じソースのタイル取得を共有します。
+
+### 同じ配信レイヤーの中で地物を選ぶ
+
+次の例は、配信元が `transportation` に収めた線のうち、鉄道だけを別のレイヤーに描きます。基本地図からは同じ条件で鉄道を除きます。
+
+```ts
+const rail = ['in', ['get', 'class'], ['literal', ['rail', 'transit']]];
+basemap.setTheme({ layers: { transportation: {
+  filter: ['!', rail],
+  lineWidth: ['interpolate', ['linear'], ['zoom'], 10, 2, 14, 6],
+  bridgeFilter: ['==', ['get', 'brunnel'], 'bridge'],
+  tunnelFilter: ['==', ['get', 'brunnel'], 'tunnel'],
+} } });
+const trains = map.addLayer({
+  id: 'railways', type: 'line', source: osm, sourceLayer: 'transportation',
+  filter: rail, joinBy: ['name', 'class'],
+  paint: { lines: 'lines', color: '#606060', width: 2, dash: [4, 2] },
+});
+```
+
+条件式は演算名と引数を順に並べた配列です。`line`、`fill`、`icons` の各レイヤーで `setFeatureFilter(式)` を呼ぶと、読み込み済みの地物を選び直せます。`null` で条件を解除します。不正な式は適用前に拒否します。`getDisplayedFeatureIds()` はそのレイヤーの条件と形状に合う地物を返します。元の属性と一覧は下の `getMvtFeatures` から調べます。
+
+| 演算 | 結果 |
+| --- | --- |
+| `get`、`coalesce` | 指定名の属性。欠けていれば `null`。`coalesce` は引数のうち、最初に見つかった `null` 以外の値を返します。 |
+| `geometry-type`、`zoom` | 形状は `point`、`line`、`polygon` のいずれかです。ズームは表示に使う縮尺を示します。 |
+| `==`、`!=`、`<`、`<=`、`>`、`>=` | 型を変換せずに比較します。大小の比較は数値同士か文字列同士で行います。 |
+| `in`、`literal` | `in` は値が一覧に含まれるかを調べます。一覧は `['literal', 配列]` で渡します。 |
+| `all`、`any`、`!` | すべて成立、どれかが成立、条件の否定を表します。 |
+
+基本地図の `lineWidth` は、例ではズーム 10 の 2 ピクセルから 14 の 6 ピクセルまで直線的に変わり、範囲外では端の値を使います。橋は地上の線より上、トンネルは下に描きます。ズーム 14 からトンネルを破線で描きます。
+
+`joinBy` に指定した属性が一致し、接続先が一つに決まる線は、タイル境界をまたいでも破線が続きます。上の例では `trains.getJoinedLines()` の各要素が一つの経路です。`featureIds` は経路順に並んだ元の地物の ID です。`vertices` を `data.createLineLabelPath` に渡し、アイコンレイヤーの `setLineLabels` で経路に名前を付けられます。登録後に呼び出し側の経路を `release()` しても、表示中のレイヤーが経路を保持します。[操作例](../../globe-map/tests/mvt-inspector.html)
 
 ### 読み込んだ地物の属性を調べる
 

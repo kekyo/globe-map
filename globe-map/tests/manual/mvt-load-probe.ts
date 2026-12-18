@@ -11,7 +11,7 @@ import type { MvtAddress } from '../../src/mvt-decoding.ts';
 import type { createObservedGlobeData } from '../../src/benchmark.ts';
 import type { firstMvtDetail } from './mvt-detail.ts';
 import type { MvtImageEvent } from './mvt-image-reuse.ts';
-import type { createTerrainSummaryGpuTimer } from '../terrain-summary-gpu-timer.ts';
+import type { createGpuTimer } from '../../src/gpu-timer.ts';
 
 interface Frame {
   readonly index: number;
@@ -57,7 +57,7 @@ export const observeMvtLoad = (
     Awaited<ReturnType<typeof createObservedGlobeData>>['createObservedView']
   >['resources'],
   release: () => void,
-  createTimer: typeof createTerrainSummaryGpuTimer | undefined,
+  createTimer: typeof createGpuTimer | undefined,
   altitudes: number[] | undefined,
   lastMeasurement: () => FrameMeasurement | undefined
 ) => {

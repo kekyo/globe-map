@@ -229,3 +229,51 @@ if (hit) {
   console.log(hit.footprintId, feature?.properties, feature?.originalId);
 }
 ```
+
+## 벡터 타일 확인 및 필터링
+
+`readMvtMetadata`는 지도 타일을 가져오지 않고 TileJSON만 읽습니다. 서비스를 변경할 때는 `controller.abort()`로 이전 요청을 취소합니다. `metadata.layers`가 없으면 서비스에서 목록을 생략한 것입니다. 목록이 비어 있으면 사용 가능한 레이어가 없습니다. 각 확대 범위는 서비스와 레이어가 공통으로 지원하는 범위입니다. `metadata`를 소스에 전달하면 설정을 재사용할 수 있습니다.
+
+```ts
+import { readMvtMetadata } from 'globe-map';
+
+const controller = new AbortController();
+const metadata = await readMvtMetadata(tileJsonUrl, controller.signal);
+for (const [name, range] of metadata.layers ?? []) {
+  console.log(name, range.minZoom, range.maxZoom);
+}
+const source = data.addSource({ id: 'streets', type: 'mvt-xyz', metadata });
+```
+
+철도만 따로 그리려면 기본 지도에서 같은 지물을 제외합니다. 예제의 선 너비는 확대 수준 10에서 2픽셀, 14에서 6픽셀이며 그 사이에서 선형으로 변합니다. 범위 밖에서는 끝값을 유지합니다. 다리는 도로 위에, 터널은 도로 아래에 그립니다. 확대 수준 14부터 터널은 파선으로 표시됩니다.
+
+```ts
+const rail = ['in', ['get', 'class'], ['literal', ['rail', 'transit']]];
+basemap.setTheme({ layers: { transportation: {
+  filter: ['!', rail],
+  lineWidth: ['interpolate', ['linear'], ['zoom'], 10, 2, 14, 6],
+  bridgeFilter: ['==', ['get', 'brunnel'], 'bridge'],
+  tunnelFilter: ['==', ['get', 'brunnel'], 'tunnel'],
+} } });
+const trains = map.addLayer({
+  id: 'railways', type: 'line', source: osm, sourceLayer: 'transportation',
+  filter: rail, joinBy: ['name', 'class'],
+  paint: { lines: 'lines', color: '#606060', width: 2, dash: [4, 2] },
+});
+```
+
+`line`, `fill`, `icons` 레이어에서 `setFeatureFilter`를 호출하면 이미 불러온 지물을 다시 선택합니다. `null`을 전달하면 필터가 해제됩니다. 잘못된 식은 이전 선택을 유지합니다. `getDisplayedFeatureIds()`는 조건과 도형 종류에 맞는 ID를 반환합니다. 원래 지물은 `getMvtFeatures`로 확인합니다.
+
+`get`은 속성이 없으면 `null`을 반환합니다. `coalesce`는 처음으로 `null`이 아닌 값을 선택합니다. `geometry-type`은 `point`, `line`, `polygon` 중 하나를, `zoom`은 표시 중인 확대 수준을 반환합니다. 비교할 때 자료형은 변환하지 않습니다. `in`과 `literal` 배열로 포함 여부를 확인합니다. 모든 조건에는 `all`, 하나 이상의 조건에는 `any`, 부정에는 `!`를 사용합니다. (`==`, `!=`, `>`, `>=`, `<`, `<=`)
+
+`joinBy`는 지정한 속성이 같고 연결할 끝점이 하나뿐인 선을 이어 파선의 간격을 유지합니다. `getJoinedLines()`의 각 경로에는 순서대로 나열한 `featureIds`와 지리 좌표 `vertices`가 있습니다. 좌표를 `data.createLineLabelPath`에 전달하고 `setLineLabels`를 호출한 다음 경로 참조를 해제합니다. 레이어는 자체 참조를 유지합니다. [MVT](../../globe-map/tests/mvt-inspector.html)
+
+## 건물 높이와 강조 표시
+
+전환 도중 방향을 바꾸면 화면에 보이는 높이부터 시작합니다. `getBuildingScale()`은 평면에서 0, 원래 높이에서 1입니다. `pickBuilding`의 `footprintId`를 `setBuildingHighlight`에 전달하면 현재 뷰의 해당 윤곽만 강조됩니다. `null`로 해제합니다.
+
+```ts
+basemap.setBuildingMode('flat', { mode: 'feedback', durationMs: 500 });
+const building = basemap.pickBuilding(point);
+if (building) basemap.setBuildingHighlight(building.footprintId, '#ff9900');
+```

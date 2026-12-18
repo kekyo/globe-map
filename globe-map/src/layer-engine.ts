@@ -3,6 +3,7 @@
 // Under MIT
 // https://github.com/kekyo/globe-map
 
+import { createSymbolFrame } from './symbols.ts';
 import { createExtrusionDisplay } from './extrusion-display.ts';
 import { createExtrusionShadows, type ShadowCaster } from './shadow-map.ts';
 import { createExtrusionFeatureScales } from './extrusion-feature-scales.ts';
@@ -11,6 +12,7 @@ import type {
   VectorSource,
   VectorLayerOptions,
 } from './vector-types.ts';
+import { compileMvtFilter } from './mvt-filter.ts';
 import type { MvtSource, MvtLayer } from './mvt-types.ts';
 import { createMvtBasemap } from './mvt-basemap.ts';
 import type { MvtViewController } from './mvt-source.ts';
@@ -30,6 +32,7 @@ import type {
   LinkedIconImage,
   LinkedIconUpdate,
   LineLabel,
+  SymbolLayout,
 } from './icon-types.ts';
 import type { createViewState } from './view-state';
 import { createLayerAppearance } from './layer-appearance';
@@ -245,6 +248,8 @@ export const createLayerEngine = (
     }
   >();
   const layers: LayerRuntime[] = [];
+  const layouts = new WeakMap<LayerRuntime, SymbolLayout>();
+  let lastSymbols: ReturnType<typeof createSymbolFrame> | undefined;
   let vectorSurface = false;
   let groundColor: Float32Array<ArrayBuffer> | undefined;
   const layerResources = new Map<number, LayerRuntime>();
@@ -361,6 +366,7 @@ export const createLayerEngine = (
     const index = layers.indexOf(state);
     if (index < 0) return;
     publication.invalidate(true);
+    lastSymbols = undefined;
     layerIds.remove(state.layer.id);
     composition.removeLayer(state.generation);
     layers.splice(index, 1);
@@ -378,7 +384,7 @@ export const createLayerEngine = (
       () => {
         if (disposed) return;
         if ('sourceLayer' in state.layer)
-          releaseMvtDisplay(state.layer.source, state.layer.sourceLayer);
+          releaseMvtDisplay(state.layer.source, state.layer.id);
         else if (state.layer.type === 'mvt') {
           sources.delete(state.source.generation);
           composition.removeSource(state.source.generation);
@@ -533,6 +539,8 @@ export const createLayerEngine = (
           | 'setFilter'
           | 'setLabelLayout'
           | 'setBuildingMode'
+          | 'getBuildingScale'
+          | 'setBuildingHighlight'
           | 'pickBuilding'
         >
       | undefined
@@ -968,7 +976,8 @@ export const createLayerEngine = (
         gl,
         changed,
         failed,
-        () => view?.lastPointerInput() ?? -Infinity
+        () => view?.lastPointerInput() ?? -Infinity,
+        clock
       );
       const runtime = rasterRuntime(generation, base.raster);
       let detach: (() => void) | undefined;
@@ -1006,9 +1015,21 @@ export const createLayerEngine = (
               if (layer && displayed(layer))
                 return base.controls.pickBuilding(point);
             },
-            setBuildingMode: (mode) => {
+            getBuildingScale: () => {
               assertActive();
-              base.controls.setBuildingMode(mode);
+              return base.controls.getBuildingScale();
+            },
+            setBuildingHighlight: (id, color) => {
+              assertActive();
+              base.controls.setBuildingHighlight(id, color);
+            },
+            setBuildingMode: (
+              mode,
+              interpolation,
+              time = performance.now()
+            ) => {
+              assertActive();
+              base.controls.setBuildingMode(mode, interpolation, time);
             },
             setLabelLayout: (value) => {
               assertActive();
@@ -1041,8 +1062,24 @@ export const createLayerEngine = (
       )
         throw new RangeError('Expected a named MVT display layer.');
       const tileset = tilesets.get(parent)!;
-      let channel = tileset.channels.get(name);
-      if (!channel) {
+      const id = options.id;
+      if (tileset.channels.has(id))
+        throw new RangeError('Duplicate MVT display ID.');
+      const filter =
+        options.filter === undefined
+          ? undefined
+          : compileMvtFilter(options.filter);
+      const by = 'joinBy' in options ? options.joinBy : undefined;
+      if (
+        by !== undefined &&
+        (options.type !== 'line' ||
+          !Array.isArray(by) ||
+          by.some((v) => typeof v !== 'string' || !v))
+      )
+        throw new TypeError('Expected line join attribute names.');
+      let channel: SourceRuntime;
+      let selection: ReturnType<MvtViewController['bind']>;
+      {
         const generation = sourceIds.anonymous();
         const runtime = mvtChannelRuntime(generation, parent);
         try {
@@ -1056,9 +1093,16 @@ export const createLayerEngine = (
           throw error;
         }
         sources.set(generation, runtime);
-        tileset.channels.set(name, runtime);
-        tileset.controller.bind(name, runtime.source as VectorSource, () =>
-          layers.some((layer) => layer.source === runtime && displayed(layer))
+        tileset.channels.set(id, runtime);
+        selection = tileset.controller.bind(
+          id,
+          name,
+          options.type,
+          by && [...by],
+          filter,
+          runtime.source as VectorSource,
+          () =>
+            layers.some((layer) => layer.source === runtime && displayed(layer))
         );
         channel = runtime;
       }
@@ -1067,10 +1111,10 @@ export const createLayerEngine = (
           { ...options, source: channel.source as VectorSource },
           beforeId,
           channel,
-          { source: parent, sourceLayer: name }
+          { source: parent, sourceLayer: name, ...selection }
         );
       } catch (error) {
-        releaseMvtDisplay(parent, name);
+        releaseMvtDisplay(parent, id);
         throw error;
       }
     }
@@ -1424,6 +1468,28 @@ export const createLayerEngine = (
     observeLayers: () => stack.observer,
     getAttributions: credits.observer.getSnapshot,
     observeAttributions: () => credits.observer,
+    pickSymbol: (point: import('./types.ts').ScreenPoint) => {
+      active();
+      return lastSymbols?.pick(point);
+    },
+    setSymbolLayout: (id: string, layout: SymbolLayout | null) => {
+      active();
+      const layer = findLayer(id);
+      if (!layer || !(layer.icon || layer.layer.type === 'mvt'))
+        throw new RangeError('Expected an icon or MVT layer.');
+      if (layout === null) layouts.delete(layer);
+      else {
+        if (
+          !layout ||
+          typeof layout.group !== 'string' ||
+          !layout.group ||
+          !Number.isFinite(layout.priority ?? 0)
+        )
+          throw new TypeError('Invalid symbol placement.');
+        layouts.set(layer, { ...layout });
+      }
+      changed(false);
+    },
     getMvtFeatures: (source: MvtSource) => {
       active();
       const tileset = tilesets.get(source);
@@ -1503,6 +1569,7 @@ export const createLayerEngine = (
       for (const state of displays) {
         const before = state.displayedBeforeTick;
         state.appearance.advance(timestamp);
+        state.source.basemap?.advance(timestamp);
         state.icon?.linked.advance(timestamp);
         state.featureScales?.advance(timestamp);
         const after = displayed(state);
@@ -1715,32 +1782,6 @@ export const createLayerEngine = (
       ground.renderDepth(surfaceFrame);
       if (groundColor || terrain.state.getSnapshot().active)
         ground.renderBase(surfaceFrame, groundColor);
-      for (const layer of layers) {
-        if (!displayed(layer)) continue;
-        const state = layer.state.observer.getSnapshot();
-        // Every display tests against the same ground. Color passes preserve
-        // this depth so stack order remains independent of image placement.
-        if (layer.icon)
-          layer.icon.render(lighting, terrain.state.getSnapshot().active);
-        if (layer.raster)
-          layer.raster.render(
-            surfaceFrame,
-            quality,
-            state.opacity,
-            ground,
-            target
-          );
-        layer.vector?.render(surfaceFrame, state.opacity, ground, target);
-      }
-      const hasLabels = layers.some(
-        (layer) =>
-          displayed(layer) &&
-          (!!layer.icon?.labelPlacements().length ||
-            (layer.vector &&
-              'hasLabels' in layer.vector &&
-              layer.vector.hasLabels()))
-      );
-      if (!hasLabels) return;
       const terrainActive = terrain.state.getSnapshot().active;
       const occluders =
         labelDepthMode === 'scene'
@@ -1797,17 +1838,15 @@ export const createLayerEngine = (
         }
         return true;
       };
+
+      const drawLabels = new Map<
+        LayerRuntime,
+        (hidden: ReadonlySet<object>) => void
+      >();
+      // Layout can grow the Wasm heap. Finish every projection before borrowing icon frames.
       for (const layer of layers) {
         if (!displayed(layer)) continue;
         const opacity = layer.state.observer.getSnapshot().opacity;
-        if (layer.icon?.labelPlacements().length) {
-          const sceneDepth = prepareLabelDepth(
-            terrainActive,
-            undefined,
-            undefined
-          );
-          layer.icon.renderLabels(lighting, terrainActive || sceneDepth);
-        }
         if (
           layer.vector &&
           'renderLabels' in layer.vector &&
@@ -1818,7 +1857,7 @@ export const createLayerEngine = (
             layer.layer.type === 'mvt' &&
             layer.layer.getState().placement.mode === 'constant';
           const vector = layer.vector;
-          vector.renderLabels(
+          const draw = vector.renderLabels(
             surfaceFrame,
             opacity,
             occluders.length
@@ -1827,8 +1866,111 @@ export const createLayerEngine = (
             target.bind,
             !!view?.moving()
           );
+          if (draw) drawLabels.set(layer, draw);
         }
       }
+
+      const symbols = createSymbolFrame(
+        lighting,
+        terrainActive ? view?.camera : undefined
+      );
+      for (const layer of layers) {
+        if (
+          !displayed(layer) ||
+          layer.state.observer.getSnapshot().opacity <= 0
+        )
+          continue;
+        const layout = layouts.get(layer);
+        const layerId = layer.layer.id;
+        if (layer.icon && layer.layer.type === 'icons') {
+          const style = layer.layer.getState().style;
+          symbols.icons(
+            layerId,
+            'sourceLayer' in layer.layer ? layer.layer.sourceLayer : undefined,
+            layer.icon.symbolFrame,
+            layer.source.getPointStore(),
+            layout,
+            style.color[3]
+          );
+          if (style.color[3] > 0)
+            for (const label of layer.icon.labelPlacements()) {
+              const corners = [];
+              for (let i = 0; i < label.strip.length; i += 5)
+                corners.push({ x: label.strip[i], y: label.strip[i + 1] });
+              symbols.label(
+                label,
+                { layerId, id: label.id, kind: 'line-label' },
+                corners,
+                layout,
+                (p) => occluders.some((s) => s.pickExtrusion(p) !== undefined)
+              );
+            }
+        }
+        if (
+          drawLabels.has(layer) &&
+          layer.vector &&
+          'labelPlacements' in layer.vector
+        ) {
+          for (const label of layer.vector.labelPlacements()) {
+            const { id, sourceLayer } = label.source;
+            symbols.label(
+              label,
+              { layerId, id, kind: 'mvt', sourceLayer, featureId: id },
+              label.corners,
+              layout,
+              (p) =>
+                occluders.some((s) => {
+                  const hit = s.pickExtrusion(p);
+                  return (
+                    hit !== undefined &&
+                    (s !== layer.vector || hit !== label.footprintId)
+                  );
+                })
+            );
+          }
+        }
+      }
+      symbols.finish();
+      for (const layer of layers) {
+        if (!displayed(layer)) continue;
+        const state = layer.state.observer.getSnapshot();
+        // Every display tests against the same ground. Color passes preserve
+        // this depth so stack order remains independent of image placement.
+        if (layer.icon)
+          layer.icon.render(
+            lighting,
+            terrainActive,
+            symbols.blocked.get(layer.layer.id)
+          );
+        if (layer.raster)
+          layer.raster.render(
+            surfaceFrame,
+            quality,
+            state.opacity,
+            ground,
+            target
+          );
+        layer.vector?.render(surfaceFrame, state.opacity, ground, target);
+      }
+
+      for (const layer of layers) {
+        if (!displayed(layer)) continue;
+        if (layer.icon?.labelPlacements().length) {
+          const sceneDepth = prepareLabelDepth(
+            terrainActive,
+            undefined,
+            undefined
+          );
+          layer.icon.renderLabels(
+            lighting,
+            terrainActive || sceneDepth,
+            symbols.hidden
+          );
+        }
+
+        drawLabels.get(layer)?.(symbols.hidden);
+      }
+      lastSymbols = symbols;
     },
     pending: (): boolean => {
       for (const { controller } of tilesets.values())
@@ -1863,6 +2005,7 @@ export const createLayerEngine = (
           layer.featureScales?.moving()
       ),
     lose: (): void => {
+      lastSymbols = undefined;
       // Retire this generation's shared handles even if one display release fails.
       // Late leases cannot delete restored-generation buffers.
       completeDisposal([

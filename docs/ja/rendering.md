@@ -107,6 +107,52 @@ window.addEventListener('pagehide', () => session.release(), { once: true });
 
 アプリで実際に使うソースやカメラ操作を計測したい場合は、同じ `globe-map/benchmark` の `createObservedGlobeData` を使います。データを登録して `createObservedView` でビューを作り、戻り値の `setRecording(true)` で記録を始めると、フレームごとの計測値をコールバックで受け取れます。`resources()` ではその時点のメモリや描画リソースを確認できます。再生時刻や目盛りの計算だけを計測する場合は `createObservedTimelineCalculation` と `createObservedTimelineMarksCalculation` が使えます。[計測 API の引数と戻り値](../../globe-map/src/benchmark.ts)
 
+## 描画命令と GPU の処理時間を計測する
+
+`createObservedView` で作ったビューでは `startGpuMeasurement()` で WebGL の計測を始められます。次の例では新しいキャンバスを用意し、最初の描画が終わるまでの結果を取得します。`setRecording` とは別にビューごとに計測できます。
+
+```ts
+import { createObservedGlobeData } from 'globe-map/benchmark';
+
+const surface = document.createElement('canvas');
+surface.style.cssText = 'display: block; width: 320px; height: 200px';
+canvas.after(surface);
+const dataset = await createObservedGlobeData();
+const view = dataset.createObservedView(surface, {
+  view: { lng: 0, lat: 0, z: 12000000, bearing: 0 },
+}, () => {}, () => {});
+try {
+  const interval = view.startGpuMeasurement();
+  await new Promise<void>((resolve) => {
+    const off = view.map.on('idle', () => {
+      off();
+      resolve();
+    });
+  });
+  const result = await interval.stop();
+  console.log(result.drawArrays, result.drawElements, result.submitMs);
+  console.log(result.peakTextureBytes, result.samples, result.status);
+} finally {
+  view.map.release();
+  dataset.release();
+}
+```
+
+`stop()` を呼んだ時点で集計が止まり、GPU の結果を受け取ると次の計測を始められます。待ち時間の上限は既定で5秒です。`startGpuMeasurement(1000)` と指定すれば1秒に変更できます。
+
+| 調べたいこと | 結果の読み方 |
+| --- | --- |
+| 描画命令の回数 | `drawArrays` と `drawElements` は通常の描画、`drawArraysInstanced` と `drawElementsInstanced` は同じ形をまとめて描く命令の回数です。 |
+| CPU の処理時間 | `submitMs` は4種類の描画命令の呼び出しに費やした時間の合計です。単位はミリ秒です。 |
+| プログラムの数 | `programCreations` は計測中に作成した数、`programs` は終了時に残っていた数です。 |
+| テクスチャの容量 | 開始時は `textureBytesAtStart`、終了時は `textureBytes`、計測中の最大値は `peakTextureBytes` です。単位はバイトです。 |
+
+テクスチャの容量は画像の寸法と形式から計算します。対象は RGBA8、RGBA32F、R32F、R32UI の2次元テクスチャで、縮小表示用の画像と画面の色を保存する画像も含みます。奥行きや描画用のバッファは除きます。GPU の物理メモリや WebAssembly の使用量とは別の値です。計測中以外にも `view.resources().gpu` で現在の容量とプログラム数を確認できます。
+
+`samples` にはフレームごとの計測結果が順に入ります。`status` が `ready` のとき、`ms` は描画命令の開始から完了までに GPU 上で経過したミリ秒数です。命令の到着を待つ時間も含みます。計測できなかった場合は `ms` が `null` になり、`status` で理由を確認できます。例えば [WebGL のタイマー拡張](https://registry.khronos.org/webgl/extensions/EXT_disjoint_timer_query_webgl2/) が使えない場合は `unsupported`、時計が不連続になった場合は `disjoint`、待ち時間を超えた場合は `timeout` です。同じ WebGL コンテキストで別の経過時間計測を並行して行わないでください。
+
+計測区間全体の `result.status` は通常 `complete` です。コンテキストを失ったときは `context-lost`、ビューを閉じたときは `released` になり、未完了の計測を中止します。コンテキストの復元後は新しい計測区間を開始できます。
+
 ## 建物とラベルの前後関係
 
 既定では、手前に建物があると、地名や道路名のうち建物と重なった部分が隠れます。文字の大きさは画面上で一定です。MVT の地名・道路名と POI の記号は、配置した地点の奥行きでカメラに正対します。`setLineLabels()` で経路に沿わせた画像は、経路上の奥行きに従います。ラスター画像に含まれる文字は、その画像と一緒に地表に描かれます。

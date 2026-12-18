@@ -107,6 +107,52 @@ window.addEventListener('pagehide', () => session.release(), { once: true });
 
 앱에서 실제로 사용할 소스나 카메라 조작을 측정하려면 동일한 `globe-map/benchmark`의 `createObservedGlobeData`를 사용합니다. 데이터를 등록하고 `createObservedView`로 뷰를 생성한 후, 반환값의 `setRecording(true)`로 기록을 시작하면 프레임별 측정값을 콜백으로 받을 수 있습니다. `resources()`를 사용하면 해당 시점의 메모리 및 렌더링 리소스를 확인할 수 있습니다. 재생 시간 또는 눈금 계산만 측정하려면 `createObservedTimelineCalculation`과 `createObservedTimelineMarksCalculation`이 사용됩니다. [측정 API의 인자와 반환값](../../globe-map/src/benchmark.ts)
 
+## 그리기 명령과 GPU 처리 시간 측정하기
+
+`createObservedView`로 만든 뷰에서 `startGpuMeasurement()`를 호출합니다. 다음 예제는 새 캔버스에서 첫 렌더링이 끝날 때까지 측정합니다. `setRecording`과 별개로 뷰마다 측정할 수 있습니다.
+
+```ts
+import { createObservedGlobeData } from 'globe-map/benchmark';
+
+const surface = document.createElement('canvas');
+surface.style.cssText = 'display: block; width: 320px; height: 200px';
+canvas.after(surface);
+const dataset = await createObservedGlobeData();
+const view = dataset.createObservedView(surface, {
+  view: { lng: 0, lat: 0, z: 12000000, bearing: 0 },
+}, () => {}, () => {});
+try {
+  const interval = view.startGpuMeasurement();
+  await new Promise<void>((resolve) => {
+    const off = view.map.on('idle', () => {
+      off();
+      resolve();
+    });
+  });
+  const result = await interval.stop();
+  console.log(result.drawArrays, result.drawElements, result.submitMs);
+  console.log(result.peakTextureBytes, result.samples, result.status);
+} finally {
+  view.map.release();
+  dataset.release();
+}
+```
+
+`stop()`을 호출하면 집계가 즉시 멈춥니다. 결과를 받은 뒤 다음 측정을 시작하세요. 기본 대기 시간은 최대 5초입니다. `startGpuMeasurement(1000)`으로 1초로 줄일 수 있습니다.
+
+| 측정 항목 | 결과 읽는 법 |
+| --- | --- |
+| 그리기 명령 횟수 | `drawArrays`와 `drawElements`는 일반 명령, `drawArraysInstanced`와 `drawElementsInstanced`는 여러 인스턴스를 한 번에 그리는 명령의 횟수입니다. |
+| CPU 처리 시간 | `submitMs`는 네 종류의 명령을 제출하는 데 쓴 시간의 합계입니다. 단위는 밀리초입니다. |
+| 프로그램 수 | `programCreations`는 측정 중에 생성된 수, `programs`는 종료 시점에 남은 수입니다. |
+| 텍스처 용량 | `textureBytesAtStart`, `textureBytes`, `peakTextureBytes`는 각각 시작 시점, 종료 시점, 측정 중 최대 용량을 바이트로 나타냅니다. |
+
+논리 용량은 RGBA8, RGBA32F, R32F, R32UI 형식의 2차원 텍스처 크기와 형식으로 계산합니다. 축소 이미지와 장면의 색상 이미지를 포함하고 깊이 데이터와 렌더 버퍼는 제외합니다. GPU 물리 메모리와 WebAssembly 메모리는 별도로 측정합니다. 측정 중이 아닐 때도 `view.resources().gpu`로 현재 용량과 프로그램 수를 확인할 수 있습니다.
+
+`samples`에는 프레임 순서대로 결과가 들어갑니다. `status`가 `ready`이면 `ms`는 명령을 기다린 시간을 포함해 GPU에서 경과한 밀리초입니다. 측정할 수 없으면 `ms`가 `null`이고 `status`에 이유가 표시됩니다. 예를 들어 [WebGL 타이머 확장](https://registry.khronos.org/webgl/extensions/EXT_disjoint_timer_query_webgl2/)을 지원하지 않으면 `unsupported`, 시계가 불연속적이면 `disjoint`, 대기 시간을 초과하면 `timeout`입니다. 같은 WebGL 컨텍스트에서 다른 경과 시간 측정을 동시에 실행하지 마세요.
+
+전체 구간의 `result.status`는 보통 `complete`입니다. 컨텍스트를 잃으면 `context-lost`, 뷰를 닫으면 `released`가 되며 미완료 측정은 취소됩니다. 컨텍스트를 복원한 뒤에는 새 구간을 측정할 수 있습니다.
+
 ## 건물과 라벨의 앞뒤 관계
 
 기본적으로 앞에 건물이 있으면, 지명이나 도로명 중 건물과 겹치는 부분이 숨겨집니다. 글자의 크기는 화면에서 일정합니다. MVT의 지명·도로명과 POI의 기호는, 배치한 지점의 깊이에 따라 카메라에 정면으로 맞습니다. `setLineLabels()`로 경로를 따라 배치한 이미지는, 경로상의 깊이에 따릅니다. 래스터 이미지에 포함된 글자는, 그 이미지와 함께 지표면에 렌더링됩니다.

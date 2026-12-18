@@ -68,7 +68,43 @@ const stopHeight = map.on('render', () => {
 
 ## 標高をタイルから読み込む
 
-広い範囲の標高を扱う場合は、視点から必要なタイルを調べてアプリで取得します。OSM サンプルは `map.getSurfaceTileRequests(...)` で画面を覆うタイルを選び、山頂付近を優先して読み込みます。各タイルは Terrarium 形式の PNG で、画素の RGB に標高が記録されています。登録済みの地形の高さの範囲も考慮して標高タイルを選ぶには `map.getTerrainTileRequests(...)` を使えます。[OSM サンプルの地形表示](../../examples/osm/mountain-terrain.ts)・[使用している標高データ](../../examples/osm/data/README_ja.md)
+広い範囲の標高を扱う場合は `map.createTerrainProvider(...)` に配信範囲とタイルの取得方法を指定します。視点が動くと、地図は必要なタイルを選び直して地形を更新します。[OSM サンプル](../../examples/osm/mountain-terrain.ts) では選んだ山の周辺を先に読み込みます。標高は Terrarium 形式の PNG の各画素に記録されています。[使用している標高データ](../../examples/osm/data/README_ja.md)
+
+次の例では同じサーバーの `/terrain/` からタイルを取得します。`z` はズーム、`x` は西から数えた列、`y` は北から数えた行です。`minimumMeters` と `maximumMeters` には、まだ読み込んでいない範囲も含めて補正前の標高の下限と上限を指定します。
+
+```ts
+const terrain = map.createTerrainProvider({
+  sourceId: 'mountains',
+  tilingScheme: 'web-mercator',
+  tileSize: 256,
+  sampleLocation: 'cell-centers',
+  minZoom: 0,
+  maxZoom: 8,
+  bounds: { west: -180, east: 180, north: 85.05, south: -85.05 },
+  minimumMeters: -12000,
+  maximumMeters: 10000,
+  verticalReference: 'sphere',
+  encoding: 'terrarium',
+  load: async ({ z, x, y }, signal) => {
+    const response = await fetch(`/terrain/${z}/${x}/${y}.png`, { signal });
+    if (response.status === 204 || response.status === 404) return null;
+    if (!response.ok) throw new Error(`Elevation HTTP ${response.status}`);
+    return new Uint8Array(await response.arrayBuffer());
+  },
+});
+const stop = terrain.observeState().subscribe(() => {
+  const { loading, ready, noData, failed, error } = terrain.getState();
+  console.log({ loading, ready, noData, failed, error });
+});
+```
+
+不要になった通信を中止できるように、`load` が受け取る `signal` を `fetch` に渡します。データがないときは `null` を返し、通信に失敗したときは例外を投げます。`noData` には全画素が欠測のタイルも含まれます。
+
+通信に失敗した場合は `terrain.retry()` で現在の範囲を再取得できます。その間も地図は読み込み済みの標高を使います。取得結果を地図に渡す段階で失敗した場合は、同じ結果をもう一度渡します。タイルの枚数やメモリの上限に合わせて範囲や解像度を調整したときは `terrain.getState().limited` が `true` になります。
+
+`encoding` には `terrain-rgb`、`gsi-png`、`gsi-txt` も指定できます。入力の基準面 `verticalReference` が地図と異なる場合は、下で説明する補正モデルを `correction: { model, toReference: 'sphere' }` のように指定します。`toReference` は地図の基準面です。地図は高さを補正してから隣り合うタイルの境界を補います。
+
+通知を止めるには `stop()`、地形を解除するには `terrain.release()` を呼びます。別の地形を選んだときや地図を閉じたときも取得は終了します。タイルを自分で選ぶ場合は `map.getSurfaceTileRequests(...)`、登録済みの地形の標高範囲も考慮する場合は `map.getTerrainTileRequests(...)` を使えます。
 
 `data.heightGrids` には、取得した PNG を読み込む `createPng`、標高のテキストや JSON を読む `createTxt`、`createJson` があります。格子を同じ基準にそろえたり、隣接するタイルの境界を補ったりしてから `registerTerrain` で地図に渡せます。ダウンロードの要求や再試行もタイル単位で管理するには、`createAcquisition` で取得状況を保持し、`map.updateTerrainAcquisition` で必要なタイルを更新します。ネットワーク通信はアプリが担当します。[格子の公開型](../../globe-map/src/height-grid-factory-types.ts)
 

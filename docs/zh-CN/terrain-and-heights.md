@@ -68,7 +68,43 @@ const stopHeight = map.on('render', () => {
 
 ## 从瓦片读取高程
 
-处理大范围高程时，需从视点查询所需瓦片并在应用中获取。OSM 示例使用 `map.getSurfaceTileRequests(...)` 选择覆盖屏幕的瓦片，并优先加载山顶区域。每个瓦片均为 Terrarium 格式的 PNG，其中像素的 RGB 值记录了高程。若需结合已注册地形的高度范围来选择高程瓦片，可使用 `map.getTerrainTileRequests(...)`。[OSM 示例的地形显示](../../examples/osm/mountain-terrain.ts) · [所用的高程数据（日文）](../../examples/osm/data/README_ja.md)
+在 `map.createTerrainProvider(...)` 中指定覆盖范围和瓦片加载函数。视点移动时，地图会重新选择所需的瓦片并更新地形。[OSM 示例](../../examples/osm/mountain-terrain.ts)会优先加载所选山峰周围的区域。Terrarium 格式的 PNG 用每个像素记录高程。参见[高程数据说明（日文）](../../examples/osm/data/README_ja.md)。
+
+以下示例从同一服务器的 `/terrain/` 加载瓦片。`z` 表示缩放级别，`x` 是从西向东的列号，`y` 是从北向南的行号。`minimumMeters` 和 `maximumMeters` 分别指定修正前的高程下限和上限，范围涵盖尚未加载的区域。
+
+```ts
+const terrain = map.createTerrainProvider({
+  sourceId: 'mountains',
+  tilingScheme: 'web-mercator',
+  tileSize: 256,
+  sampleLocation: 'cell-centers',
+  minZoom: 0,
+  maxZoom: 8,
+  bounds: { west: -180, east: 180, north: 85.05, south: -85.05 },
+  minimumMeters: -12000,
+  maximumMeters: 10000,
+  verticalReference: 'sphere',
+  encoding: 'terrarium',
+  load: async ({ z, x, y }, signal) => {
+    const response = await fetch(`/terrain/${z}/${x}/${y}.png`, { signal });
+    if (response.status === 204 || response.status === 404) return null;
+    if (!response.ok) throw new Error(`Elevation HTTP ${response.status}`);
+    return new Uint8Array(await response.arrayBuffer());
+  },
+});
+const stop = terrain.observeState().subscribe(() => {
+  const { loading, ready, noData, failed, error } = terrain.getState();
+  console.log({ loading, ready, noData, failed, error });
+});
+```
+
+把 `load` 收到的 `signal` 传给 `fetch`，让地图能够取消不再需要的请求。没有数据时返回 `null`，请求失败时抛出异常。`noData` 也统计所有像素都没有有效高程的瓦片。
+
+网络请求失败后，可调用 `terrain.retry()` 重新加载当前区域。此时地图仍会使用已加载的高程。如果在向地图提交结果时失败，重试会再次提交同一份结果。瓦片数量或内存限制导致覆盖范围或分辨率调整时，`terrain.getState().limited` 为 `true`。
+
+`encoding` 还支持 `terrain-rgb`、`gsi-png` 和 `gsi-txt`。如果输入的高程基准面 `verticalReference` 与地图不同，请按下文所述指定修正模型，例如 `correction: { model, toReference: 'sphere' }`。`toReference` 是地图的基准面。地图先修正高程，再利用相邻瓦片的数据补齐边缘。
+
+调用 `stop()` 可取消订阅，调用 `terrain.release()` 可移除地形。更换地形或关闭地图也会停止加载。手动选择瓦片时可用 `map.getSurfaceTileRequests(...)`。如需考虑已注册地形的高程范围，可用 `map.getTerrainTileRequests(...)`。
 
 `data.heightGrids` 包含用于读取获取的 PNG 的 `createPng`、读取高度文本或 JSON 的 `createTxt` 和 `createJson`。在将格子对齐到同一基准或修补相邻瓦片的边界后，可通过 `registerTerrain` 传递给地图。若要按瓦片级别管理下载请求和重试，请使用 `createAcquisition` 保持获取状态，并通过 `map.updateTerrainAcquisition` 更新所需的瓦片。网络通信由应用程序负责。[公开型格子](../../globe-map/src/height-grid-factory-types.ts)
 

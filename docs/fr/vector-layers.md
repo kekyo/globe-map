@@ -80,6 +80,37 @@ Le facteur d'échelle de la hauteur peut être spécifié pour l'ensemble des co
 
 Pour supprimer toutes les entités géographiques, appelez `district.replaceFeatures([])`. Si vous souhaitez remplacer simultanément les points destinés aux icônes, passez une liste de points en tant que deuxième argument. Les `pointIds` de chaque entité géographique doivent contenir les IDs des points correspondants. Si le deuxième argument est omis, les points actuels sont conservés. En cas d'erreurs dans l'entrée, comme des IDs d'entités géographiques en double, les entités géographiques et les points précédant la mise à jour seront conservés.
 
+## Dessiner ensemble les points, lignes et polygones GeoJSON
+
+GeoJSON décrit des coordonnées et des propriétés en JSON. Passez à `convertGeoJson` une géométrie, une entité `Feature` ou une collection `FeatureCollection` déjà lue. Vous pouvez examiner le résultat avant de créer la carte. Cet exemple ajoute une route et un arrêt à `district`. Pour afficher l’arrêt, utilisez une [couche d’icônes](./points-and-icons.md) associée à la même source.
+
+```ts
+import { convertGeoJson } from 'globe-map';
+
+const controller = new AbortController();
+const result = await convertGeoJson({
+  type: 'Feature',
+  id: 'main',
+  properties: { name: 'Main Street' },
+  geometry: {
+    type: 'GeometryCollection',
+    geometries: [
+      { type: 'LineString', coordinates: [[-0.008, -0.002], [0.008, -0.002]] },
+      { type: 'Point', coordinates: [0, -0.002] },
+    ],
+  },
+}, controller.signal);
+district.replaceGeometry(result.data, result.points);
+```
+
+Indiquez la longitude et la latitude en degrés, puis éventuellement la hauteur en mètres. Les points sans hauteur suivent le relief. Le premier anneau du polygone délimite son contour extérieur. Les suivants délimitent des trous, par exemple une cour. Répétez la première position à la fin de chaque anneau.
+
+Le nombre `7` et la chaîne `'7'` sont des identifiants distincts. La conversion attribue un identifiant unique aux entités qui en sont dépourvues. `district.getFeature('main')` renvoie les propriétés d’origine, les tracés et les identifiants des points. Les points reçoivent aussi les propriétés de type chaîne, nombre, booléen ou `null`.
+
+Dans une `GeometryCollection` ou une géométrie en plusieurs parties, `component` énumère les indices à partir de zéro, de l’extérieur vers l’intérieur. Consultez `result.data.paths` pour les lignes et les anneaux et `result.pointComponents` pour les points, dans l’ordre de `result.points`. Dans l’exemple, `component` vaut `[1]` pour l’arrêt. `result.ignored` compte les géométries vides ou de valeur `null`.
+
+Vous pouvez interrompre une conversion longue avec `controller.abort()`. Ne modifiez pas les données pendant la conversion. Une annulation, des coordonnées invalides ou des identifiants en double laissent les géométries et les points précédents en place.
+
 ## Mettre à jour plusieurs districts ou listes de coordonnées
 
 Si vous préparez des données par district, vous pouvez les enregistrer en associant le nom du groupe et la liste des entités géographiques. Pour enregistrer les `features` préparées dans l'exemple ci-dessus sous le nom de centre-ville, écrivez-le comme suit.

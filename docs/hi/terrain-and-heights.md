@@ -68,7 +68,43 @@ const stopHeight = map.on('render', () => {
 
 ## ऊंचाई को टाइल से पढ़ें
 
-जब व्यापक क्षेत्र की ऊँचाई को संभाला जाता है, तो दृष्टिकोण से आवश्यक टाइल की जाँच करें और ऐप में प्राप्त करें। OSM नमूना `map.getSurfaceTileRequests(...)` का उपयोग करके स्क्रीन को ढकने वाले टाइल चुनता है और शिखर के आसपास को प्राथमिकता देकर लोड करता है। प्रत्येक टाइल Terrarium प्रारूप का PNG है, जिसमें पिक्सेल के RGB में ऊँचाई दर्ज की गई है। `map.getTerrainTileRequests(...)` का उपयोग करके पंजीकृत भू-आकृति की ऊँचाई की सीमाओं को ध्यान में रखते हुए ऊँचाई टाइल चुना जा सकता है। [OSM नमूने की भू-आकृति प्रदर्शनी](../../examples/osm/mountain-terrain.ts) · [उपयोग की गई ऊँचाई डेटा (जापानी में)](../../examples/osm/data/README_ja.md)
+`map.createTerrainProvider(...)` को बताएं कि डेटा किस क्षेत्र के लिए उपलब्ध है और टाइल कैसे लोड करनी हैं। कैमरा हिलने पर नक्शा ज़रूरी टाइल फिर से चुनता है और भू-आकृति को अपडेट करता है। [OSM का उदाहरण](../../examples/osm/mountain-terrain.ts) पहले चुनी हुई चोटी के आसपास का इलाका लोड करता है। Terrarium फ़ॉर्मैट की PNG के हर पिक्सेल में ऊँचाई दर्ज होती है। [इस्तेमाल किया गया ऊँचाई का डेटा देखें (जापानी में)](../../examples/osm/data/README_ja.md)।
+
+इस उदाहरण में टाइल उसी सर्वर के `/terrain/` से आती हैं। `z` ज़ूम का स्तर है, `x` पश्चिम से गिने गए कॉलम का नंबर और `y` उत्तर से गिनी गई पंक्ति का नंबर है। `minimumMeters` और `maximumMeters` में सुधार से पहले की ऊँचाई की निचली और ऊपरी सीमा दें। इनमें वे इलाके भी शामिल करें जो अभी तक लोड नहीं हुए हैं।
+
+```ts
+const terrain = map.createTerrainProvider({
+  sourceId: 'mountains',
+  tilingScheme: 'web-mercator',
+  tileSize: 256,
+  sampleLocation: 'cell-centers',
+  minZoom: 0,
+  maxZoom: 8,
+  bounds: { west: -180, east: 180, north: 85.05, south: -85.05 },
+  minimumMeters: -12000,
+  maximumMeters: 10000,
+  verticalReference: 'sphere',
+  encoding: 'terrarium',
+  load: async ({ z, x, y }, signal) => {
+    const response = await fetch(`/terrain/${z}/${x}/${y}.png`, { signal });
+    if (response.status === 204 || response.status === 404) return null;
+    if (!response.ok) throw new Error(`Elevation HTTP ${response.status}`);
+    return new Uint8Array(await response.arrayBuffer());
+  },
+});
+const stop = terrain.observeState().subscribe(() => {
+  const { loading, ready, noData, failed, error } = terrain.getState();
+  console.log({ loading, ready, noData, failed, error });
+});
+```
+
+`load` को मिला `signal`, `fetch` को दें ताकि नक्शा ग़ैरज़रूरी अनुरोध रद्द कर सके। डेटा उपलब्ध न हो तो `null` लौटाएं और कनेक्शन विफल हो तो अपवाद उठाएं। `noData` में वे टाइल भी गिनी जाती हैं जिनके किसी भी पिक्सेल में मान्य डेटा नहीं है।
+
+कनेक्शन विफल होने पर मौजूदा क्षेत्र को दोबारा लोड करने के लिए `terrain.retry()` कॉल करें। इस दौरान नक्शा पहले से लोड की गई ऊँचाइयों का इस्तेमाल करता रहता है। अगर नतीजा नक्शे तक नहीं पहुँच पाया था, तो दोबारा कोशिश करने पर वही नतीजा फिर भेजा जाता है। टाइल की संख्या या मेमोरी की सीमा के कारण क्षेत्र या रिज़ॉल्यूशन बदलने पर `terrain.getState().limited` का मान `true` होता है।
+
+`encoding` के लिए `terrain-rgb`, `gsi-png` और `gsi-txt` भी चुन सकते हैं। अगर इनपुट की ऊँचाई का आधार `verticalReference` नक्शे के आधार से अलग है, तो नीचे बताया गया सुधार मॉडल दें, जैसे `correction: { model, toReference: 'sphere' }`। `toReference` में नक्शे का आधार दें। नक्शा पहले ऊँचाइयाँ ठीक करता है और फिर पड़ोस की टाइल से किनारे भरता है।
+
+सूचनाएँ रोकने के लिए `stop()` और भू-आकृति हटाने के लिए `terrain.release()` कॉल करें। दूसरी भू-आकृति चुनने या नक्शा बंद करने पर भी लोड होना रुक जाता है। खुद टाइल चुनने के लिए `map.getSurfaceTileRequests(...)` का इस्तेमाल करें। दर्ज भू-आकृति की ऊँचाई की सीमाओं का भी ध्यान रखने के लिए `map.getTerrainTileRequests(...)` का इस्तेमाल करें।
 
 `data.heightGrids` में `createPng` (प्राप्त की गई PNG को लोड करने के लिए), `createTxt` (ऊंचाई के टेक्स्ट या JSON को पढ़ने के लिए), और `createJson` उपलब्ध हैं। ग्रिड को एक ही संदर्भ में संरेखित करने या पड़ोसी टाइल की सीमाओं को इंटरपोलेट करने के बाद, आप उन्हें `registerTerrain` के माध्यम से मानचित्र को दे सकते हैं। डाउनलोड अनुरोधों और पुनः प्रयासों को टाइल स्तर पर प्रबंधित करने के लिए, `createAcquisition` में प्राप्ति स्थिति को बनाए रखें और `map.updateTerrainAcquisition` के जरिए आवश्यक टाइल को अपडेट करें। नेटवर्क संचार को एप्लिकेशन संभालता है। [ग्रिड का सार्वजनिक रूप](../../globe-map/src/height-grid-factory-types.ts)
 

@@ -8,6 +8,13 @@
 
 | 想要实现的功能 | 调用的 API | 使用方法 |
 | --- | --- | --- |
+| 打开地图前查看数据源图层 | `readMvtMetadata` | [矢量瓦片](./sources-and-layers.md) |
+| 按当前视图加载高程瓦片 | `map.createTerrainProvider` | [地形](./terrain-and-heights.md) |
+| 导入 GeoJSON 要素 | `convertGeoJson`, `source.replaceGeometry` | [矢量](./vector-layers.md) |
+| 筛选要素并连接线段 | `setFeatureFilter`, `getDisplayedFeatureIds`, `getJoinedLines` | [矢量瓦片](./sources-and-layers.md) |
+| 选取图标和标注 | `map.setSymbolLayout`, `map.pickSymbol` | [点和图标](./points-and-icons.md) |
+| 调整建筑高度和高亮颜色 | `setBuildingMode`, `getBuildingScale`, `setBuildingHighlight` | [矢量瓦片](./sources-and-layers.md) |
+| 测量绘制调用次数和 GPU 耗时 | `view.startGpuMeasurement`, `view.resources` | [渲染](./rendering.md) |
 | 叠加地图瓦片以显示署名 | `data.addSource`, `map.addLayer`, `map.getAttributions` | [数据源与图层](./sources-and-layers.md) |
 | 更新地点的坐标和属性，并更改图标 | 地点源的 `updateMany`、`observePoint` 和图标图层的 `setFeatureStyles` | [地点与图标](./points-and-icons.md) |
 | 绘制道路和建筑物，并通过点击读取属性 | 矢量数据源的 `replaceFeatures`、图层的 `pickExtrusion` 和瓦片地图的 `pickBuilding` | [自定义地理要素](./vector-layers.md) · [分发瓦片内的地理要素](./sources-and-layers.md#查询已加载要素的属性) |

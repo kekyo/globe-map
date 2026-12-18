@@ -3,11 +3,7 @@
 // Under MIT
 // https://github.com/kekyo/globe-map
 
-import type {
-  HeightGridFactory,
-  HeightGridSamples,
-  TerrainTileRequest,
-} from 'globe-map';
+import type { TerrainTileRequest } from 'globe-map';
 
 /** Attribution for the Terrain Tiles dataset used by the local and remote Terrarium tiles. */
 export const terrariumCredits = {
@@ -60,46 +56,4 @@ export const terrariumTile = (
       south: latitude(y + 1),
     },
   };
-};
-
-/** Reads the 256 × 256 cell-centred metre heights of a Terrarium PNG.
- * @param factory Height heap of the consuming dataset. @param bytes Original encoded tile.
- * @param signal Cancels decompression when the view no longer needs the tile.
- * @returns A sample lease owned by the caller. */
-export const decodeTerrarium = async (
-  factory: HeightGridFactory,
-  bytes: Uint8Array,
-  signal: AbortSignal
-): Promise<HeightGridSamples> => {
-  signal.throwIfAborted();
-  using job = factory.createPng(256, 256, bytes.length, 'terrarium');
-  job.write(bytes);
-  while (!job.parse(65536)) {}
-  const compressed = new ReadableStream<Uint8Array<ArrayBuffer>>({
-    pull(controller) {
-      const chunk = job.readCompressed();
-      if (chunk) controller.enqueue(chunk);
-      else controller.close();
-    },
-  });
-  const reader = compressed
-    .pipeThrough(new DecompressionStream('deflate'), { signal })
-    .getReader();
-  try {
-    for (;;) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      job.beginChunk(value.length);
-      for (let offset = 0; offset < value.length;)
-        offset += job.filter(value.subarray(offset), 65536, 16384);
-    }
-    signal.throwIfAborted();
-    job.finish();
-    return job.take();
-  } catch (error) {
-    await reader.cancel(error);
-    throw error;
-  } finally {
-    reader.releaseLock();
-  }
 };

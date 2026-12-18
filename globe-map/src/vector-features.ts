@@ -15,6 +15,8 @@ import type {
 
 /** Maximum feature table size accepted in a single vector part. */
 export const maximumVectorFeatures = 100_000;
+/** Maximum number of path vertices in a single vector part, including closures. */
+export const maximumVectorVertices = 250_000;
 
 /** Packs named geographic shapes for the vector store's normal admission checks.
  * @param input Complete ordered features of one part.
@@ -35,7 +37,7 @@ export const packVectorFeatures = (
       throw new RangeError('Too few vertices in vector path.');
     const start = coordinates.length / 3;
     // Bound temporary packing storage by the native per-part vertex limit.
-    if (start + vertices.length > 250_000)
+    if (start + vertices.length > maximumVectorVertices)
       throw new RangeError('Vector vertex budget exceeded.', {
         cause: geometryLimit,
       });

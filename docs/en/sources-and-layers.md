@@ -227,3 +227,51 @@ if (hit) {
   console.log(hit.footprintId, feature?.properties, feature?.originalId);
 }
 ```
+
+## Inspect and filter vector tiles
+
+`readMvtMetadata` reads the TileJSON document without fetching map tiles. Abort the previous request with `controller.abort()` when switching services. An absent `metadata.layers` means the service omitted its inventory. An empty map means no layers are available. Each zoom range is the intersection of the service and layer ranges. Pass `metadata` directly to a source to reuse it.
+
+```ts
+import { readMvtMetadata } from 'globe-map';
+
+const controller = new AbortController();
+const metadata = await readMvtMetadata(tileJsonUrl, controller.signal);
+for (const [name, range] of metadata.layers ?? []) {
+  console.log(name, range.minZoom, range.maxZoom);
+}
+const source = data.addSource({ id: 'streets', type: 'mvt-xyz', metadata });
+```
+
+To draw railways separately, exclude the same features from the basemap. The example interpolates the line width from 2 pixels at zoom 10 to 6 at zoom 14 and clamps it outside that range. Bridges draw above other roads. Tunnels draw below them and use dashes from zoom 14.
+
+```ts
+const rail = ['in', ['get', 'class'], ['literal', ['rail', 'transit']]];
+basemap.setTheme({ layers: { transportation: {
+  filter: ['!', rail],
+  lineWidth: ['interpolate', ['linear'], ['zoom'], 10, 2, 14, 6],
+  bridgeFilter: ['==', ['get', 'brunnel'], 'bridge'],
+  tunnelFilter: ['==', ['get', 'brunnel'], 'tunnel'],
+} } });
+const trains = map.addLayer({
+  id: 'railways', type: 'line', source: osm, sourceLayer: 'transportation',
+  filter: rail, joinBy: ['name', 'class'],
+  paint: { lines: 'lines', color: '#606060', width: 2, dash: [4, 2] },
+});
+```
+
+Use `setFeatureFilter` on a named `line`, `fill` or `icons` layer to reselect resident features. Pass `null` to clear it. Invalid expressions leave the previous selection in place. `getDisplayedFeatureIds()` returns matching IDs for that geometry kind. `getMvtFeatures` still exposes the source features.
+
+`get` returns `null` for a missing field. `coalesce` selects the first non-null value. `geometry-type` returns `point`, `line` or `polygon`. `zoom` reads the display zoom. Comparisons use matching types. Use `in` with a `literal` array, `all` for conjunction, `any` for alternatives and `!` for negation. (`==`, `!=`, `>`, `>=`, `<`, `<=`)
+
+`joinBy` connects unique endpoints with matching fields and keeps dashes continuous. Each path from `getJoinedLines()` has ordered `featureIds` and geographic `vertices`. Pass the vertices to `data.createLineLabelPath`, call `setLineLabels` and release your path handle. The layer retains its own reference. [MVT](../../globe-map/tests/mvt-inspector.html)
+
+## Building height and selection
+
+Reversing the transition starts at the displayed height. `getBuildingScale()` ranges from 0 for flat footprints to 1 for full height. Pass the `footprintId` from `pickBuilding` to `setBuildingHighlight` to color just that footprint in this view. Pass `null` to clear it.
+
+```ts
+basemap.setBuildingMode('flat', { mode: 'feedback', durationMs: 500 });
+const building = basemap.pickBuilding(point);
+if (building) basemap.setBuildingHighlight(building.footprintId, '#ff9900');
+```

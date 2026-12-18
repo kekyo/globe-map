@@ -373,6 +373,8 @@ export default defineConfig({
           '_gm_layers_access',
           '_gm_layers_destroy',
           '_gm_state_create',
+          '_gm_state_symbol_epoch',
+          '_gm_state_symbol_id',
           '_gm_state_tick',
           '_gm_state_subscribe',
           '_gm_state_unsubscribe',

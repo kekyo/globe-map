@@ -184,3 +184,16 @@ Las etiquetas de ruta aparecen en el punto medio del segmento que se ve más lar
 La ruta devuelta por `data.createLineLabelPath` puede mostrarse en otras vistas que utilicen los mismos datos. `setLineLabels` reemplaza colectivamente las etiquetas de esa capa. Puede eliminarse mediante `icons.setLineLabels([])`.
 
 ![Flecha amarilla hacia la derecha y la palabra japonesa que significa «ruta» a lo largo del recorrido.](../../images/marker-and-label.png)
+
+## Seleccionar iconos y etiquetas
+
+`map.pickSymbol({ x, y })` recibe píxeles CSS desde la esquina superior izquierda del lienzo. Devuelve el símbolo en primer plano del último fotograma o `undefined`. `layerId` identifica la capa. Para `icon`, `id` identifica el punto. Para `line-label`, identifica la etiqueta o, en su defecto, la imagen. Con `sourceLayer` y `featureId` puede consultar el objeto MVT original.
+
+Las capas del mismo `group` reservan espacio por `priority` descendente. El valor predeterminado es 0. En caso de empate gana la capa superior. Use `preferredId` para dar preferencia a un símbolo, omítalo para restablecer el orden o pase `null` para permitir superposiciones.
+
+```ts
+map.setSymbolLayout('cities', { group: 'names', priority: 10 });
+map.setSymbolLayout('towns', { group: 'names', preferredId: townId });
+map.setSymbolLayout('towns', { group: 'names' });
+map.setSymbolLayout('towns', null);
+```

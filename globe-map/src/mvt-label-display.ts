@@ -170,7 +170,8 @@ export const createMvtLabelDisplay = (gl: WebGL2RenderingContext) => {
       placement: RasterPlacement,
       revision: number,
       depthTest: boolean | ((owners: readonly LabelOwnerRect[]) => boolean),
-      moving: boolean
+      moving: boolean,
+      prepareOnly = false
     ) => {
       if (!tiles.some((tile) => tile.captions.length)) {
         if (oldTiles) clear();
@@ -372,45 +373,52 @@ export const createMvtLabelDisplay = (gl: WebGL2RenderingContext) => {
         }
       }
       const near = previous[22];
-      if (meter?.enabled) meter.work('mvtLabelDraws', sprites.length);
-      const whole = [{ end: sprites.length, owners: [] }];
-      const groups =
-        typeof depthTest === 'function'
-          ? (batches ??= placements.some((p) => p.footprintId !== undefined)
-              ? labelOwnerBatches(
-                  placements,
-                  gl.drawingBufferWidth,
-                  gl.drawingBufferHeight,
-                  gl.drawingBufferWidth / size.width,
-                  gl.drawingBufferHeight / size.height
-                )
-              : whole)
-          : whole;
-      let i = 0;
-      for (const group of groups) {
-        const test =
-          typeof depthTest === 'function' ? depthTest(group.owners) : depthTest;
-        gl.useProgram(s.program);
-        gl.bindVertexArray(null);
-        gl.activeTexture(gl.TEXTURE0);
-        gl.uniform2f(s.viewport, size.width, size.height);
-        gl.uniform1f(s.opacity, opacity);
-        if (test) {
-          gl.enable(gl.DEPTH_TEST);
-          gl.depthFunc(gl.GEQUAL);
-        } else gl.disable(gl.DEPTH_TEST);
-        gl.depthMask(false);
-        gl.disable(gl.CULL_FACE);
-        gl.enable(gl.BLEND);
-        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-        for (; i < group.end; i++) {
-          const sprite = sprites[i];
-          gl.uniform2fv(s.corners, sprite.corners);
-          gl.uniform1f(s.depth, near * sprite.label.inverseDepth);
-          gl.bindTexture(gl.TEXTURE_2D, sprite.texture);
-          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      const draw = (hidden: ReadonlySet<object> | undefined) => {
+        if (meter?.enabled) meter.work('mvtLabelDraws', sprites.length);
+        const whole = [{ end: sprites.length, owners: [] }];
+        const groups =
+          typeof depthTest === 'function'
+            ? (batches ??= placements.some((p) => p.footprintId !== undefined)
+                ? labelOwnerBatches(
+                    placements,
+                    gl.drawingBufferWidth,
+                    gl.drawingBufferHeight,
+                    gl.drawingBufferWidth / size.width,
+                    gl.drawingBufferHeight / size.height
+                  )
+                : whole)
+            : whole;
+        let i = 0;
+        for (const group of groups) {
+          const test =
+            typeof depthTest === 'function'
+              ? depthTest(group.owners)
+              : depthTest;
+          gl.useProgram(s.program);
+          gl.bindVertexArray(null);
+          gl.activeTexture(gl.TEXTURE0);
+          gl.uniform2f(s.viewport, size.width, size.height);
+          gl.uniform1f(s.opacity, opacity);
+          if (test) {
+            gl.enable(gl.DEPTH_TEST);
+            gl.depthFunc(gl.GEQUAL);
+          } else gl.disable(gl.DEPTH_TEST);
+          gl.depthMask(false);
+          gl.disable(gl.CULL_FACE);
+          gl.enable(gl.BLEND);
+          gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+          for (; i < group.end; i++) {
+            const sprite = sprites[i];
+            if (hidden?.has(sprite.label)) continue;
+            gl.uniform2fv(s.corners, sprite.corners);
+            gl.uniform1f(s.depth, near * sprite.label.inverseDepth);
+            gl.bindTexture(gl.TEXTURE_2D, sprite.texture);
+            gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+          }
         }
-      }
+      };
+      if (prepareOnly) return draw;
+      draw(undefined);
     },
     lose: () => {
       clear();

@@ -68,7 +68,43 @@ O primeiro valor no console é a entrada de 900 m, o próximo valor é a altura 
 
 ## Carregar a altitude a partir dos blocos de mapa
 
-Ao lidar com elevações em áreas amplas, o aplicativo consulta e obtém os blocos de mapa necessários a partir do ponto de vista. O exemplo OSM seleciona os blocos que cobrem a tela usando `map.getSurfaceTileRequests(...)`, priorizando a leitura próxima às montanhas. Cada bloco é um PNG no formato Terrarium, onde a elevação é registrada nos valores RGB dos pixels. Para selecionar blocos de elevação considerando também o intervalo de alturas registrado, pode-se usar `map.getTerrainTileRequests(...)`. [Exibição de terreno do exemplo OSM](../../examples/osm/mountain-terrain.ts) · [Dados de elevação utilizados (em japonês)](../../examples/osm/data/README_ja.md)
+Informe a área de cobertura e a função de download em `map.createTerrainProvider(...)`. Ao mover a câmera, o mapa escolhe os blocos necessários e atualiza o terreno. O [exemplo do OSM](../../examples/osm/mountain-terrain.ts) carrega primeiro a área ao redor da montanha selecionada. Cada pixel de um PNG Terrarium contém uma altitude. Consulte os [dados de elevação em japonês](../../examples/osm/data/README_ja.md).
+
+O exemplo busca os blocos em `/terrain/` no mesmo servidor. `z` indica o nível de zoom, `x` a coluna a partir do oeste e `y` a linha a partir do norte. Em `minimumMeters` e `maximumMeters`, indique os limites da altitude antes da correção, inclusive nas áreas que ainda não foram carregadas.
+
+```ts
+const terrain = map.createTerrainProvider({
+  sourceId: 'mountains',
+  tilingScheme: 'web-mercator',
+  tileSize: 256,
+  sampleLocation: 'cell-centers',
+  minZoom: 0,
+  maxZoom: 8,
+  bounds: { west: -180, east: 180, north: 85.05, south: -85.05 },
+  minimumMeters: -12000,
+  maximumMeters: 10000,
+  verticalReference: 'sphere',
+  encoding: 'terrarium',
+  load: async ({ z, x, y }, signal) => {
+    const response = await fetch(`/terrain/${z}/${x}/${y}.png`, { signal });
+    if (response.status === 204 || response.status === 404) return null;
+    if (!response.ok) throw new Error(`Elevation HTTP ${response.status}`);
+    return new Uint8Array(await response.arrayBuffer());
+  },
+});
+const stop = terrain.observeState().subscribe(() => {
+  const { loading, ready, noData, failed, error } = terrain.getState();
+  console.log({ loading, ready, noData, failed, error });
+});
+```
+
+Passe o `signal` recebido por `load` para `fetch` para cancelar as solicitações desnecessárias. Retorne `null` se não houver dados e lance uma exceção se a solicitação falhar. `noData` também inclui os blocos sem pixels válidos.
+
+Se houver falha na rede, use `terrain.retry()` para recarregar a área atual. O mapa continua usando as altitudes disponíveis. Se a entrega de um resultado falhar, a nova tentativa envia o mesmo resultado. `terrain.getState().limited` vale `true` quando o limite de blocos ou de memória afeta a cobertura ou a resolução.
+
+`encoding` também aceita `terrain-rgb`, `gsi-png` e `gsi-txt`. Se a referência de entrada `verticalReference` diferir da referência do mapa, indique o modelo de correção descrito abaixo, por exemplo `correction: { model, toReference: 'sphere' }`. `toReference` é a referência do mapa. O mapa corrige as alturas antes de completar as bordas com os blocos vizinhos.
+
+Chame `stop()` para cancelar as notificações e `terrain.release()` para remover o terreno. Trocar o terreno ou fechar o mapa também interrompe os downloads. Para selecionar os blocos manualmente, use `map.getSurfaceTileRequests(...)` ou `map.getTerrainTileRequests(...)` se quiser considerar o intervalo de alturas do terreno registrado.
 
 `data.heightGrids` inclui `createPng` para carregar PNGs obtidos, `createTxt` e `createJson` para ler texto ou JSON de altitude. As grades podem ser alinhadas à mesma referência ou as fronteiras de blocos de mapa adjacentes podem ser interpoladas antes de serem passadas ao mapa via `registerTerrain`. Para gerenciar solicitações de download e tentativas de reexecução por bloco de mapa, mantenha o status de aquisição com `createAcquisition` e atualize os blocos de mapa necessários com `map.updateTerrainAcquisition`. A comunicação de rede é responsabilidade do aplicativo. [Grades públicas](../../globe-map/src/height-grid-factory-types.ts)
 

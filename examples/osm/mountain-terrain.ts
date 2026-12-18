@@ -3,15 +3,8 @@
 // Under MIT
 // https://github.com/kekyo/globe-map
 
-import type {
-  GlobeData,
-  GlobeMap,
-  GlobeView,
-  HeightGridSamples,
-  HeightGridTiles,
-  TerrainTileRequest,
-} from 'globe-map';
-import { decodeTerrarium, terrariumTile } from './terrarium.ts';
+import type { GlobeMap, GlobeView, TerrainTileRequest } from 'globe-map';
+import { terrariumTile } from './terrarium.ts';
 
 const pitch = 90 - 30; // Pitch is measured from nadir, and the views look 30° below horizontal.
 
@@ -53,225 +46,108 @@ const files = import.meta.glob<string>('./data/terrarium/*.png', {
   query: '?url',
   import: 'default',
 });
-const geometry = {
-  width: 256,
-  height: 256,
-  tilingScheme: 'web-mercator',
-  sampleLocation: 'cell-centers',
-} as const;
 const coverage = terrariumTile(0, 0, 0).bounds;
 const keyOf = ({ z, x, y }: TerrainTileRequest) => [z, x, y].join('/');
 const localUrl = (key: string) =>
   files['./data/terrarium/' + key.replaceAll('/', '-') + '.png'];
 const remote = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/';
 
+const readTile = async (url: string, signal: AbortSignal) => {
+  const response = await fetch(url, { signal, credentials: 'omit' });
+  if (!response.ok || response.status === 204) {
+    await response.body?.cancel();
+    if (response.status === 204 || response.status === 404) return null;
+    throw new Error('Elevation HTTP ' + response.status);
+  }
+  return new Uint8Array(await response.arrayBuffer());
+};
+
 /** Streams the visible terrain into one map; a selected preset gets its local tiles first.
- * @param data Dataset owning the height heap. @param map View on that dataset.
+ * @param map View on the dataset.
  * @param status Receives loading and recoverable failure messages.
  * @returns Controls for selecting a preset and stopping all downloads and updates. */
 export const createMountainTerrain = (
-  data: GlobeData,
   map: GlobeMap,
   status: (message: string) => void
 ) => {
-  let pins: readonly TerrainTileRequest[] = [];
-  let wanted = new Map<string, TerrainTileRequest>();
-  const cached = new Map<
-    string,
-    TerrainTileRequest & { samples: HeightGridSamples }
-  >();
-  const pending = new Map<string, AbortController>();
-  const unavailable = new Map<string, boolean>(); // true for a failed request, false for NoData.
-  let previous: HeightGridTiles | null = null;
-  let closed = false,
-    workers = 0,
-    demandFrame = 0,
-    drawFrame = 0,
-    preparing = false,
-    revision = 0,
-    displayFailed = false;
-
+  // The current camera can be on another continent while flying towards its target.
+  // Prefetch only the one or two local PNGs at the selected destination.
+  let preset = new AbortController();
+  const priority = new Map<string, Promise<Uint8Array | null>>();
+  // Preserve summit detail near the ground even when a low-angle view
+  // extends beyond the tile budget. Allow overview tiles at higher altitudes.
+  const minimum = () =>
+    map.getViewInterpolationState().z.target <= 20000 ? 8 : 0;
+  const open = (minZoom: number) =>
+    map.createTerrainProvider({
+      sourceId: 'mapzen-terrarium',
+      verticalReference: 'sphere',
+      encoding: 'terrarium',
+      minimumMeters: -12000,
+      maximumMeters: 10000,
+      tileSize: 256,
+      tilingScheme: 'web-mercator',
+      sampleLocation: 'cell-centers',
+      minZoom,
+      maxZoom: 8,
+      bounds: coverage,
+      load: async (tile, signal) => {
+        const key = keyOf(tile);
+        const bytes = await priority.get(key);
+        signal.throwIfAborted();
+        if (bytes) return bytes;
+        return await readTile(localUrl(key) ?? remote + key + '.png', signal);
+      },
+    });
+  let minZoom = minimum();
+  let provider = open(minZoom);
   const report = () => {
-    if (closed) return;
-    const loading =
-      preparing ||
-      drawFrame ||
-      [...wanted.keys()].some((k) => !cached.has(k) && !unavailable.has(k));
-    const error = displayFailed || [...unavailable.values()].includes(true);
+    const { loading, error, disposed } = provider.getState();
+    if (disposed) {
+      stopView();
+      preset.abort();
+      priority.clear();
+      return;
+    }
     status(
-      error
+      error !== null
         ? 'Some terrain could not be loaded. Turn terrain off and on to retry.'
         : loading
           ? 'Loading terrain…'
           : ''
     );
   };
-  const publish = () => {
-    if (closed || preparing || drawFrame) return;
-    drawFrame = requestAnimationFrame(async () => {
-      drawFrame = 0;
-      const version = revision;
-      let candidate: HeightGridTiles | null = null;
-      preparing = true;
-      try {
-        candidate = data.heightGrids.createTiles(
-          geometry,
-          [...cached.values()],
-          previous
-        );
-        let began = performance.now();
-        while (!candidate.step(65536)) {
-          if (performance.now() - began >= 5) {
-            await new Promise<void>((done) => setTimeout(done, 0));
-            if (closed) return;
-            began = performance.now();
-          }
-        }
-        using terrain = data.registerTerrain({
-          sourceId: 'mapzen-terrarium',
-          revision: String(version),
-          verticalReference: 'sphere',
-          minimumMeters: -12000,
-          maximumMeters: 10000,
-          retainPrevious: false,
-          bounds: coverage,
-          tiles: candidate,
-        });
-        map.setTerrain(terrain);
-        previous?.release();
-        previous = candidate;
-        candidate = null;
-        displayFailed = false;
-      } catch {
-        displayFailed = true;
-      } finally {
-        candidate?.release();
-        preparing = false;
-        if (revision !== version) publish();
-        report();
-      }
-    });
-  };
-  const load = async () => {
-    workers++;
-    try {
-      while (!closed) {
-        const next = [...wanted].find(
-          ([k]) => !cached.has(k) && !pending.has(k) && !unavailable.has(k)
-        );
-        if (!next) break;
-        const [key, tile] = next;
-        const controller = new AbortController();
-        const { signal } = controller;
-        pending.set(key, controller);
-        try {
-          const response = await fetch(localUrl(key) ?? remote + key + '.png', {
-            signal,
-            credentials: 'omit',
-          });
-          signal.throwIfAborted();
-          if (!response.ok || response.status === 204) {
-            unavailable.set(
-              key,
-              response.status !== 404 && response.status !== 204
-            );
-            await response.body?.cancel();
-            continue;
-          }
-          using samples = await decodeTerrarium(
-            data.heightGrids,
-            new Uint8Array(await response.arrayBuffer()),
-            signal
-          );
-          signal.throwIfAborted();
-          // Shared edges must compare exactly across zooms. Use the same projection
-          // for preset and requested tiles; JS and Wasm can round a latitude differently.
-          cached.set(key, {
-            ...terrariumTile(tile.z, tile.x, tile.y),
-            samples: samples.retain(),
-          });
-          // Keep recent terrain visible on a pan while bounding decoded and halo storage.
-          if (cached.size > 64) {
-            const oldest = [...cached.keys()].find((k) => !wanted.has(k))!;
-            cached.get(oldest)!.samples.release();
-            cached.delete(oldest);
-          }
-          revision++;
-          publish();
-        } catch {
-          if (!signal.aborted) unavailable.set(key, true);
-        } finally {
-          pending.delete(key);
-          report();
-        }
-      }
-    } finally {
-      workers--;
-    }
-  };
-  const setDemand = (tiles: readonly TerrainTileRequest[]) => {
-    wanted = new Map(tiles.map((tile) => [keyOf(tile), tile]));
-    for (const [key, controller] of pending)
-      if (!wanted.has(key)) controller.abort();
-    for (const key of unavailable.keys())
-      if (!wanted.has(key)) unavailable.delete(key);
-  };
-  const refresh = () => {
-    if (closed || demandFrame) return;
-    demandFrame = requestAnimationFrame(async () => {
-      demandFrame = 0;
-      // The current camera can be on another continent while flying towards its target.
-      const covers = (lng: number, lat: number) => {
-        const longitude = ((((lng + 180) % 360) + 360) % 360) - 180;
-        return pins.some(
-          ({ bounds: b }) =>
-            longitude >= b.west &&
-            longitude <= b.east &&
-            lat >= b.south &&
-            lat <= b.north
-        );
-      };
-      const target = map.getViewInterpolationState();
-      if (!covers(target.lng.target, target.lat.target)) pins = [];
-      const view = map.getView();
-      let tiles: readonly TerrainTileRequest[] = [];
-      if (!pins.length || covers(view.lng, view.lat)) {
-        // Lower the resolution until the complete visible footprint fits the native tile set.
-        let maxZoom = 8;
-        do {
-          tiles = map.getSurfaceTileRequests({
-            tilingScheme: 'web-mercator',
-            tileSize: 256,
-            minZoom: 0,
-            maxZoom,
-          }).tiles;
-          maxZoom--;
-        } while (tiles.length > 48 && maxZoom >= 0);
-      }
-      setDemand([...pins, ...tiles]);
-      report();
-      await Promise.all(Array.from({ length: 2 - workers }, load));
-    });
-  };
-  const offView = map.on('viewchange', refresh),
-    offIdle = map.on('idle', refresh);
-  refresh();
+  let stopState = provider.observeState().subscribe(report);
+  const stopView = map.on('viewchange', () => {
+    const next = minimum();
+    if (next === minZoom) return;
+    minZoom = next;
+    stopState();
+    provider = open(next);
+    stopState = provider.observeState().subscribe(report);
+    report();
+  });
+  report();
   return {
     prioritize: (tiles: readonly TerrainTileRequest[]) => {
-      pins = tiles;
-      setDemand(pins);
-      refresh();
+      preset.abort();
+      preset = new AbortController();
+      priority.clear();
+      for (const tile of tiles) {
+        const key = keyOf(tile);
+        const url = localUrl(key);
+        if (!url) continue;
+        const prefetch = async () => {
+          try {
+            return await readTile(url, preset.signal);
+          } catch {
+            // A demand for this tile will retry the local read and report any failure.
+            return null;
+          }
+        };
+        priority.set(key, prefetch());
+      }
     },
-    release: () => {
-      closed = true;
-      offView();
-      offIdle();
-      cancelAnimationFrame(demandFrame);
-      cancelAnimationFrame(drawFrame);
-      for (const controller of pending.values()) controller.abort();
-      for (const tile of cached.values()) tile.samples.release();
-      cached.clear();
-      previous?.release();
-    },
+    release: () => provider.release(),
   };
 };

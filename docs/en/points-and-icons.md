@@ -184,3 +184,16 @@ A path label appears at the midpoint of the longest continuously visible segment
 You can display the path returned by `data.createLineLabelPath` in other views that share the same data. `setLineLabels` replaces all the path labels in that layer. Call `icons.setLineLabels([])` to clear them.
 
 ![A yellow arrow pointing right and the Japanese word for “route” following a path.](../../images/marker-and-label.png)
+
+## Pick icons and labels
+
+`map.pickSymbol({ x, y })` takes CSS pixels from the top left of the canvas. It returns the frontmost symbol in the last frame or `undefined`. `layerId` identifies the display. For `icon`, `id` is the point ID. For `line-label`, it is the label ID or, if omitted, the image ID. Use `sourceLayer` and `featureId` to inspect the original MVT feature.
+
+Layers in the same `group` reserve space in descending `priority` order. The default is 0. Ties favor the top layer. Set `preferredId` to give one symbol precedence, omit it to restore normal order, or pass `null` to allow overlap.
+
+```ts
+map.setSymbolLayout('cities', { group: 'names', priority: 10 });
+map.setSymbolLayout('towns', { group: 'names', preferredId: townId });
+map.setSymbolLayout('towns', { group: 'names' });
+map.setSymbolLayout('towns', null);
+```

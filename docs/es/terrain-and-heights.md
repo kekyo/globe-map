@@ -68,7 +68,43 @@ El primer valor del consola es el ingresado de 900 m, el siguiente valor es la a
 
 ## Cargar la elevación desde las teselas ráster
 
-Para manejar elevaciones en un área amplia, el aplicativo consulta y obtiene las teselas necesarios desde la perspectiva. El ejemplo OSM selecciona las teselas que cubren la pantalla con `map.getSurfaceTileRequests(...)`, priorizando la carga cerca de las cumbres. Cada tesela es un PNG en formato Terrarium donde la elevación está registrada en los valores RGB de los píxeles. Para seleccionar teselas de elevación considerando también el rango de alturas registrado, se puede usar `map.getTerrainTileRequests(...)`. [Visualización del terreno del ejemplo OSM](../../examples/osm/mountain-terrain.ts) · [Datos de elevación utilizados (en japonés)](../../examples/osm/data/README_ja.md)
+Indique la zona de cobertura y la función de descarga en `map.createTerrainProvider(...)`. Al mover la cámara, el mapa selecciona las teselas necesarias y actualiza el terreno. El [ejemplo de OSM](../../examples/osm/mountain-terrain.ts) carga primero los alrededores de la montaña elegida. Cada píxel del PNG Terrarium contiene una elevación. Consulte los [datos de elevación en japonés](../../examples/osm/data/README_ja.md).
+
+El ejemplo obtiene las teselas de `/terrain/` en el mismo servidor. `z` indica el nivel de zoom, `x` la columna desde el oeste e `y` la fila desde el norte. En `minimumMeters` y `maximumMeters` indique los límites de elevación antes de la corrección, incluidas las zonas aún sin cargar.
+
+```ts
+const terrain = map.createTerrainProvider({
+  sourceId: 'mountains',
+  tilingScheme: 'web-mercator',
+  tileSize: 256,
+  sampleLocation: 'cell-centers',
+  minZoom: 0,
+  maxZoom: 8,
+  bounds: { west: -180, east: 180, north: 85.05, south: -85.05 },
+  minimumMeters: -12000,
+  maximumMeters: 10000,
+  verticalReference: 'sphere',
+  encoding: 'terrarium',
+  load: async ({ z, x, y }, signal) => {
+    const response = await fetch(`/terrain/${z}/${x}/${y}.png`, { signal });
+    if (response.status === 204 || response.status === 404) return null;
+    if (!response.ok) throw new Error(`Elevation HTTP ${response.status}`);
+    return new Uint8Array(await response.arrayBuffer());
+  },
+});
+const stop = terrain.observeState().subscribe(() => {
+  const { loading, ready, noData, failed, error } = terrain.getState();
+  console.log({ loading, ready, noData, failed, error });
+});
+```
+
+Pase a `fetch` el `signal` que recibe `load` para cancelar las solicitudes innecesarias. Devuelva `null` si faltan datos y lance una excepción si falla la solicitud. `noData` también cuenta las teselas sin píxeles válidos.
+
+Si falla la conexión, `terrain.retry()` vuelve a descargar la zona actual. El mapa sigue usando las elevaciones disponibles. Si falló la entrega de un resultado, se vuelve a entregar el mismo. `terrain.getState().limited` vale `true` cuando los límites de memoria o de teselas afectan a la cobertura o la resolución.
+
+`encoding` también admite `terrain-rgb`, `gsi-png` y `gsi-txt`. Si la referencia de entrada `verticalReference` difiere de la del mapa, indique el modelo de corrección descrito más adelante, por ejemplo `correction: { model, toReference: 'sphere' }`. `toReference` es la referencia del mapa. Las alturas se corrigen antes de completar los bordes entre teselas vecinas.
+
+Llame a `stop()` para dejar de recibir avisos y a `terrain.release()` para retirar el terreno. Cambiar de terreno o cerrar el mapa también detiene las descargas. Para elegir teselas manualmente, use `map.getSurfaceTileRequests(...)` o `map.getTerrainTileRequests(...)` si desea tener en cuenta el intervalo de alturas del terreno registrado.
 
 `data.heightGrids` incluye `createPng` para cargar los PNG obtenidos, `createTxt` y `createJson` para leer el texto o JSON de elevación. Puede alinear las cuadrículas a la misma referencia o interpolar los límites de las teselas adyacentes antes de pasarlas al mapa mediante `registerTerrain`. Para gestionar las solicitudes de descarga y los reintentos por tesela, mantenga el estado de adquisición con `createAcquisition` y actualice las teselas necesarias con `map.updateTerrainAcquisition`. La aplicación gestiona la comunicación de red. [Cuadrículas públicas](../../globe-map/src/height-grid-factory-types.ts)
 

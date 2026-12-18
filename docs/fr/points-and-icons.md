@@ -184,3 +184,16 @@ Les étiquettes de tracé apparaissent au point milieu du segment qui semble le 
 Le chemin retourné par `data.createLineLabelPath` peut être affiché dans d'autres vues utilisant les mêmes données. `setLineLabels` remplace collectivement les étiquettes de cette couche. Elles peuvent être supprimées avec `icons.setLineLabels([])`.
 
 ![Flèche jaune pointant vers la droite et mot japonais signifiant « route » le long du tracé.](../../images/marker-and-label.png)
+
+## Sélectionner des icônes et des libellés
+
+`map.pickSymbol({ x, y })` accepte des pixels CSS depuis le coin supérieur gauche du canevas. Le résultat est le symbole au premier plan de la dernière image ou `undefined`. `layerId` désigne la couche. Pour `icon`, `id` identifie le point. Pour `line-label`, il identifie le libellé ou, par défaut, l’image. `sourceLayer` et `featureId` permettent de retrouver l’objet MVT d’origine.
+
+Dans un même `group`, les couches réservent leur place par `priority` décroissante. La valeur par défaut est 0. En cas d’égalité, la couche supérieure l’emporte. Donnez la priorité à un symbole avec `preferredId`, omettez-le pour revenir à l’ordre normal ou passez `null` pour autoriser les superpositions.
+
+```ts
+map.setSymbolLayout('cities', { group: 'names', priority: 10 });
+map.setSymbolLayout('towns', { group: 'names', preferredId: townId });
+map.setSymbolLayout('towns', { group: 'names' });
+map.setSymbolLayout('towns', null);
+```

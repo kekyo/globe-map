@@ -63,7 +63,10 @@ it('moves an arrow, follows its interpolated position, and retains its companion
   const v =
     ((1 - Math.asinh(Math.tan((station.lat * Math.PI) / 180)) / Math.PI) / 2) *
     16384;
-  const buildings = Buffer.from(stationTile((u % 1) * 4096, (v % 1) * 4096));
+  // At the initial altitude a 5 m fallback roof is below the detail threshold.
+  const buildings = Buffer.from(
+    stationTile((u % 1) * 4096, (v % 1) * 4096, 80)
+  );
   const tilePath = `/14/${Math.floor(u)}/${Math.floor(v)}.mvt`;
   const vectorRequests: string[] = [];
   await context.route('https://vector.openstreetmap.org/**', async (r) => {
@@ -222,14 +225,28 @@ it('moves an arrow, follows its interpolated position, and retains its companion
       .raw()
       .toBuffer();
   const flat = await stationPixels();
-  await heights.check();
-  const changedPixels = async () => {
-    const pixels = await stationPixels();
-    return pixels.reduce((sum, value, i) => sum + Number(value !== flat[i]), 0);
+  // Look at the building to the right of the arrow, below the caption.
+  // Losing the whole background for one frame must not count as a taller roof.
+  const buildingPixels = (pixels: Buffer) => {
+    let count = 0;
+    for (let y = 60; y < 100; y++) {
+      for (let x = 100; x < 140; x++) {
+        const offset = (y * 160 + x) * 3;
+        if (pixels[offset] > pixels[0] + 10) count++;
+      }
+    }
+    return count;
   };
-  await expect.poll(changedPixels).toBeGreaterThan(20);
+  const footprint = buildingPixels(flat);
+  expect(footprint).toBeGreaterThan(20);
+  await heights.check();
+  await expect
+    .poll(async () => buildingPixels(await stationPixels()))
+    .toBeGreaterThan(footprint + 20);
   await heights.uncheck();
-  await expect.poll(changedPixels).toBe(0);
+  await expect
+    .poll(async () => (await stationPixels()).equals(flat))
+    .toBe(true);
   // Loading, measurements and long tile errors wrap to different heights.
   const layout = await page.evaluate(() => {
     const panel = document.getElementById('performance')!;

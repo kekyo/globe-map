@@ -393,11 +393,21 @@ it('keeps a moving midpoint on the ground and stops the twist on release through
         ],
       });
       await frame();
-      await frame();
+      // Wait for presentation of this pose before submitting the next input.
+      // Two animation callbacks alone can leave multiple captures in flight.
+      await page.screenshot();
       const changes = await page.evaluate<GlobeView[]>('window.changes');
       expect(changes).toHaveLength(i);
       expect(changes.at(-1)!.z).toBeCloseTo((5000 * 60) / radius, 1);
       expect(changes.at(-1)!.bearing).toBeCloseTo(i <= 6 ? 0 : (6 - i) * 5, 3);
+      // Compare the last rendered symbols to the gesture, independently of the video decoder.
+      const rotation = (Math.max(i - 6, 0) * 5 * Math.PI) / 180;
+      const distance = (50 * radius) / 60;
+      const hits = await page.evaluate(
+        `[window.harness.map.pickSymbol({x:${x},y:300})?.id,
+          window.harness.map.pickSymbol({x:${x + distance * Math.cos(rotation)},y:${300 + distance * Math.sin(rotation)}})?.id]`
+      );
+      expect(hits).toEqual([0, 1]);
     }
     await session.send('Input.dispatchTouchEvent', {
       type: 'touchEnd',

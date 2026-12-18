@@ -456,6 +456,13 @@ export interface GlobeMap extends Disposable {
   /** @param source Registered tileset from this view's dataset.
    * @returns Feature queries scoped to tiles displayed by this view. */
   readonly getMvtFeatures: (source: MvtSource) => MvtViewFeatures;
+  /** @param point CSS pixels relative to the canvas. @returns The frontmost symbol in the last frame, if any. */
+  readonly pickSymbol: (point: ScreenPoint) => SymbolHit | undefined;
+  /** Set cross-layer collision priorities. @param layerId Icon or MVT layer ID. @param layout Group and priority, or null for independent placement. */
+  readonly setSymbolLayout: (
+    layerId: string,
+    layout: SymbolLayout | null
+  ) => void;
   /** @returns A stable immutable layer order, from bottom to top. */
   readonly getLayers: () => readonly GlobeLayer[];
   /** @returns A stable observer of structure and order, independent of feature updates. */
@@ -514,6 +521,13 @@ export interface GlobeMap extends Disposable {
   readonly setStars: (stars: GlobeStars) => void;
   /** @returns A stable observer of settings, with no per-frame notifications. */
   readonly observeLighting: () => StateObserver<GlobeLighting>;
+  /** Selects terrain loaded on demand for this view.
+   * @param options Source coverage, format and tile loader.
+   * @returns A provider owned by this view, closed when terrain is replaced.
+   * @remarks The source bounds and heights are registered before requests begin. */
+  readonly createTerrainProvider: (
+    options: import('./terrain-provider.ts').TerrainProviderOptions
+  ) => import('./terrain-provider.ts').TerrainProvider;
   /** Replaces normalized terrain atomically; null restores the reference sphere.
    * @param grid A terrain registered with this dataset in the scene's reference, or null.
    * @remarks The view retains its own selection of the immutable samples.
@@ -1302,6 +1316,8 @@ import type {
   IconImage,
   IconLayer,
   IconLayerOptions,
+  SymbolLayout,
+  SymbolHit,
 } from './icon-types.ts';
 export type {
   AddIconOptions,

@@ -229,3 +229,51 @@ if (hit) {
   console.log(hit.footprintId, feature?.properties, feature?.originalId);
 }
 ```
+
+## Consulter et filtrer les tuiles vectorielles
+
+`readMvtMetadata` lit le document TileJSON sans télécharger les tuiles. Pour changer de service, annulez la demande précédente avec `controller.abort()`. Si `metadata.layers` est absent, le service n’a pas fourni de liste. Une liste vide indique qu’aucune couche n’est disponible. Les niveaux de zoom sont communs à la couche et au service. Transmettez `metadata` à la source pour réutiliser la configuration.
+
+```ts
+import { readMvtMetadata } from 'globe-map';
+
+const controller = new AbortController();
+const metadata = await readMvtMetadata(tileJsonUrl, controller.signal);
+for (const [name, range] of metadata.layers ?? []) {
+  console.log(name, range.minZoom, range.maxZoom);
+}
+const source = data.addSource({ id: 'streets', type: 'mvt-xyz', metadata });
+```
+
+Pour tracer les voies ferrées séparément, excluez-les du fond de carte. La largeur passe linéairement de 2 pixels au zoom 10 à 6 au zoom 14 et garde la valeur limite au-delà. Les ponts passent au-dessus des voies et les tunnels en dessous, en pointillés dès le zoom 14.
+
+```ts
+const rail = ['in', ['get', 'class'], ['literal', ['rail', 'transit']]];
+basemap.setTheme({ layers: { transportation: {
+  filter: ['!', rail],
+  lineWidth: ['interpolate', ['linear'], ['zoom'], 10, 2, 14, 6],
+  bridgeFilter: ['==', ['get', 'brunnel'], 'bridge'],
+  tunnelFilter: ['==', ['get', 'brunnel'], 'tunnel'],
+} } });
+const trains = map.addLayer({
+  id: 'railways', type: 'line', source: osm, sourceLayer: 'transportation',
+  filter: rail, joinBy: ['name', 'class'],
+  paint: { lines: 'lines', color: '#606060', width: 2, dash: [4, 2] },
+});
+```
+
+Sur une couche `line`, `fill` ou `icons`, `setFeatureFilter` modifie la sélection sans recharger les tuiles. Passez `null` pour effacer le filtre. Une expression incorrecte conserve la sélection précédente. `getDisplayedFeatureIds()` renvoie les identifiants retenus pour ce type de géométrie. Utilisez `getMvtFeatures` pour accéder aux originaux.
+
+`get` renvoie `null` si l’attribut manque. `coalesce` retient la première valeur non nulle. `geometry-type` renvoie `point`, `line` ou `polygon`. `zoom` indique le niveau affiché. Les comparaisons préservent les types. Utilisez `in` avec un tableau `literal`, `all` pour toutes les conditions, `any` pour au moins une et `!` pour la négation. (`==`, `!=`, `>`, `>=`, `<`, `<=`)
+
+`joinBy` raccorde les extrémités sans ambiguïté dont les attributs concordent et assure la continuité des tirets. Chaque tracé de `getJoinedLines()` contient les `featureIds` dans l’ordre et les `vertices` géographiques. Passez les sommets à `data.createLineLabelPath`, appelez `setLineLabels` puis libérez votre référence. La couche garde la sienne. [MVT](../../globe-map/tests/mvt-inspector.html)
+
+## Hauteur et sélection des bâtiments
+
+La transition s’inverse à partir de la hauteur affichée. `getBuildingScale()` va de 0 en plan à 1 à pleine hauteur. Passez le `footprintId` de `pickBuilding` à `setBuildingHighlight` pour colorer cette seule emprise dans cette vue. Passez `null` pour effacer la sélection.
+
+```ts
+basemap.setBuildingMode('flat', { mode: 'feedback', durationMs: 500 });
+const building = basemap.pickBuilding(point);
+if (building) basemap.setBuildingHighlight(building.footprintId, '#ff9900');
+```

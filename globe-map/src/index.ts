@@ -15,6 +15,7 @@ export const createGlobeData = async (
 ): Promise<GlobeData> =>
   (await createGlobeDataRuntime(options, undefined)).data;
 export type { GlobeData, GlobeDataOptions, GlobeDataEvents } from './types.ts';
+export { convertGeoJson, type GeoJsonConversion } from './geo-json.ts';
 export { combinePointTimelines } from './point-timeline-queries.ts';
 export {
   getTimelineTiles,
@@ -39,7 +40,18 @@ export type {
   PointTimelineRequest,
 } from './point-timeline-types.ts';
 export type { LinkedIconImage, LinkedIconUpdate } from './icon-types.ts';
-export type { LineLabel, LineLabelPath, LabelLayout } from './icon-types.ts';
+export type {
+  LineLabel,
+  LineLabelPath,
+  LabelLayout,
+  SymbolLayout,
+  SymbolHit,
+} from './icon-types.ts';
+export {
+  readMvtMetadata,
+  type MvtZoomRange,
+  type MvtMetadata,
+} from './mvt-metadata.ts';
 export type { MvtViewFeatures } from './mvt-types.ts';
 export {
   heightGridSamplesFromRows,
@@ -343,9 +355,16 @@ export type {
   MvtFallbackHeightMode,
   MvtLayerFilter,
   MvtLayerStyle,
+  MvtJoinedLine,
   MvtTheme,
   MvtVectorLayer,
   MvtVectorLayerOptions,
   MvtIconLayer,
   MvtIconLayerOptions,
 } from './mvt-types.ts';
+
+export type {
+  TerrainProvider,
+  TerrainProviderOptions,
+  TerrainProviderState,
+} from './terrain-provider.ts';

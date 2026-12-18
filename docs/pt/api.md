@@ -8,6 +8,13 @@ Registra-se como "fonte" no `GlobeData` retornado por `createGlobeData()` as fon
 
 | O que deseja fazer | API a ser chamada | Como usar |
 | --- | --- | --- |
+| Consultar as camadas antes de abrir o mapa | `readMvtMetadata` | [Blocos vetoriais](./sources-and-layers.md) |
+| Carregar os blocos de elevação da vista | `map.createTerrainProvider` | [Terreno](./terrain-and-heights.md) |
+| Importar feições GeoJSON | `convertGeoJson`, `source.replaceGeometry` | [Vetores](./vector-layers.md) |
+| Filtrar feições e unir linhas | `setFeatureFilter`, `getDisplayedFeatureIds`, `getJoinedLines` | [Blocos vetoriais](./sources-and-layers.md) |
+| Selecionar ícones e rótulos | `map.setSymbolLayout`, `map.pickSymbol` | [Pontos e ícones](./points-and-icons.md) |
+| Animar e destacar edifícios | `setBuildingMode`, `getBuildingScale`, `setBuildingHighlight` | [Blocos vetoriais](./sources-and-layers.md) |
+| Medir chamadas de desenho e tempo de GPU | `view.startGpuMeasurement`, `view.resources` | [Renderização](./rendering.md) |
 | Exibir atribuições sobrepondo blocos de mapa | `data.addSource`, `map.addLayer`, `map.getAttributions` | [Fontes e camadas](./sources-and-layers.md) |
 | Atualizar as coordenadas e atributos de um ponto e alterar o ícone | `updateMany`, `observePoint` da fonte de pontos e `setFeatureStyles` da camada de ícones | [Pontos e ícones](./points-and-icons.md) |
 | Desenhar estradas e edifícios e ler atributos ao clicar | `replaceFeatures` da fonte vetorial, `pickExtrusion` da camada e `pickBuilding` do mapa em blocos | [Feições preparadas por você](./vector-layers.md) · [Feições dentro de blocos distribuídos](./sources-and-layers.md#consultar-os-atributos-das-feições-carregadas) |

@@ -48,15 +48,22 @@ import type { createVectorStore } from './vector-store.ts';
 import type { VectorId, VectorPaint } from './vector-types.ts';
 
 type ExtrusionPass = 'scene' | 'shadow' | 'label-owner';
-const vertex = (individual: boolean, pass: ExtrusionPass) => `#version 300 es
+const vertex = (
+  individual: boolean,
+  pass: ExtrusionPass,
+  buildings: boolean
+) => `#version 300 es
 ${individual ? '#define FEATURE_SCALES' : ''}
 ${pass === 'shadow' ? '#define SHADOW_PASS' : ''}
 ${pass === 'label-owner' ? '#define LABEL_OWNER' : ''}
+${buildings && pass === 'scene' ? '#define BUILDING_PALETTE' : ''}
 precision highp float;
-#ifdef LABEL_OWNER
+#if defined(LABEL_OWNER) || defined(BUILDING_PALETTE)
 layout(location=5) in highp uint ownerIndex;
-uniform highp uint ownerBase;
 flat out highp uint footprint;
+#endif
+#ifdef LABEL_OWNER
+uniform highp uint ownerBase;
 #endif
 #ifdef FEATURE_SCALES
 layout(location=4) in highp uint featureIndex;
@@ -79,6 +86,8 @@ out vec3 relativePosition;
 void main(){
 #ifdef LABEL_OWNER
   footprint=ownerBase+ownerIndex;
+#elif defined(BUILDING_PALETTE)
+  footprint=ownerIndex;
 #endif
 #ifdef FEATURE_SCALES
   int slot=int(featureIndex);
@@ -117,6 +126,8 @@ uniform float nearPlane;
 uniform vec4 paint;
 flat in float brightness;
 #ifdef BUILDING_PALETTE
+flat in highp uint footprint;
+uniform highp int selectedOwner;
 uniform vec3 buildingColors[10];
 uniform bool roofRim;
 uniform float focalPixels;
@@ -136,7 +147,7 @@ void main(){
   // Lines and triangles can round a shared roof's interpolated depth differently.
   if(roofRim) gl_FragDepth=min(1.0,gl_FragDepth*1.000002);
   int slot=int(brightness*0.5);
-  vec3 material=buildingColors[slot];
+  vec3 material=int(footprint)==selectedOwner ? paint.rgb : buildingColors[slot];
   if(roofRim){
     float pixelsPerMeter=focalPixels*gl_FragCoord.w;
     material=mix(material,buildingColors[9],mix(0.25,1.0,smoothstep(0.15,0.8,pixelsPerMeter)));
@@ -306,7 +317,7 @@ const uploadMesh = (
  * @param extrusion Feature attributes defining height. @param heightScale Evaluated layer multiplier. @param paint Group paint lookup.
  * @param placement Reference surface. @param terrain Current terrain. @param sharing Shell cache for draped fills.
  * @param featureScales Immutable per-feature multipliers evaluated on the map clock.
- * @param buildingColors Cartographic fills and roof-edge colour for automatic building layers.
+ * @param buildings Cartographic palette and view-local selection for automatic building layers.
  * @returns Draw, pick and lifecycle operations. */
 export const createExtrusionDisplay = (
   core: CoordinateCore,
@@ -319,7 +330,13 @@ export const createExtrusionDisplay = (
   terrain: Terrain,
   sharing: RasterGeometrySharing,
   featureScales: () => ReadonlyMap<VectorId, number>,
-  buildingColors: ((group: string) => Float32Array) | undefined = undefined
+  buildings:
+    | {
+        readonly palette: (group: string) => Float32Array;
+        readonly highlight: () =>
+          { footprintId: string; color: string } | undefined;
+      }
+    | undefined = undefined
 ) => {
   if (
     typeof extrusion.heightProperty !== 'string' ||
@@ -365,16 +382,17 @@ export const createExtrusionDisplay = (
   const createShader = (individual: boolean, pass: ExtrusionPass) => {
     const program = createProgram(
       gl,
-      vertex(individual, pass),
+      vertex(individual, pass, !!buildings),
       pass === 'shadow'
         ? shadowFragment
         : pass === 'label-owner'
           ? ownerFragment
-          : fragment(!!buildingColors)
+          : fragment(!!buildings)
     );
     return {
       program,
       ownerBase: gl.getUniformLocation(program, 'ownerBase'),
+      selectedOwner: gl.getUniformLocation(program, 'selectedOwner'),
       labelOwners: gl.getUniformLocation(program, 'labelOwners'),
       uniforms: createSurfaceUniforms(gl, program),
       lighting: createLightingUniforms(gl, program),
@@ -437,7 +455,7 @@ export const createExtrusionDisplay = (
         terrain,
         reference,
         range,
-        !!buildingColors
+        !!buildings
       );
     return core.meter ? core.meter.stage('extrusion.build', read) : read();
   };
@@ -499,6 +517,11 @@ export const createExtrusionDisplay = (
       { bases: ReadonlyMap<Store, number>; texture: WebGLTexture } | undefined
   ) => {
     const scale = heightScale();
+    const highlight = !depthOnly ? buildings?.highlight() : undefined;
+    const owner = highlight && collection.owner(highlight.footprintId);
+    // A mesh without a label or selection has no owner buffer. WebGL still
+    // requires a matching unsigned integer for the disabled vertex attribute.
+    if (buildings && !matrix) gl.vertexAttribI4ui(5, 0, 0, 0, 0);
     let bound: ReturnType<typeof createShader> | undefined;
     let boundPalette: Float32Array | undefined;
     for (const [store, group] of collection.entries()) {
@@ -529,8 +552,18 @@ export const createExtrusionDisplay = (
           gl.activeTexture(gl.TEXTURE0);
         } else {
           gl.uniform1i(active.depthOnly, Number(depthOnly));
-          if (buildingColors && !depthOnly) {
-            gl.uniform4f(active.color, 0, 0, 0, opacity);
+          if (buildings && !depthOnly) {
+            const rgb = highlight
+              ? Number.parseInt(highlight.color.slice(1), 16)
+              : 0;
+            gl.uniform1i(active.selectedOwner, -1);
+            gl.uniform4f(
+              active.color,
+              (rgb >> 16) / 255,
+              ((rgb >> 8) & 255) / 255,
+              (rgb & 255) / 255,
+              opacity
+            );
             gl.uniform1f(
               active.focal,
               frame.values(28, 1)[0] / (2 * frame.values(19, 1)[0])
@@ -555,8 +588,8 @@ export const createExtrusionDisplay = (
         gl.uniform1i(active.tableWidth, table.width);
       }
       if (!depthOnly) {
-        if (buildingColors && active.palette) {
-          const palette = buildingColors(group);
+        if (buildings && active.palette) {
+          const palette = buildings.palette(group);
           if (boundPalette !== palette) gl.uniform3fv(active.palette, palette);
           boundPalette = palette;
         } else {
@@ -571,7 +604,14 @@ export const createExtrusionDisplay = (
         }
       }
       gl.bindVertexArray(table?.vao ?? item.vao);
-      if (base !== undefined) {
+      const selected =
+        owner === store && highlight
+          ? item.featureSlots().get(highlight.footprintId)
+          : undefined;
+      if (selected !== undefined) {
+        gl.uniform1i(active.selectedOwner, selected);
+        item.bindOwnerIndices();
+      } else if (base !== undefined) {
         gl.uniform1ui(active.ownerBase, base);
         item.bindOwnerIndices();
       }
@@ -581,6 +621,7 @@ export const createExtrusionDisplay = (
         gl.drawElements(gl.LINES, item.edgeCount, gl.UNSIGNED_INT, 0);
         gl.uniform1i(active.rim, 0);
       }
+      if (selected !== undefined) gl.uniform1i(active.selectedOwner, -1);
     }
   };
   const visitShadowBounds: ShadowCaster['visitShadowBounds'] = (visit) => {

@@ -8,6 +8,13 @@
 
 | したいこと | 呼び出す API | 使い方 |
 | --- | --- | --- |
+| 地図を開く前に配信レイヤーを調べる | `readMvtMetadata` | [タイルの設定](./sources-and-layers.md) |
+| 標高タイルを視点に合わせて読み込む | `map.createTerrainProvider` | [地形と高さ](./terrain-and-heights.md) |
+| GeoJSON の点、線、面を取り込む | `convertGeoJson`、`source.replaceGeometry` | [ベクター](./vector-layers.md) |
+| 地物を絞り込み、線をつなぐ | `setFeatureFilter`、`getDisplayedFeatureIds`、`getJoinedLines` | [配信タイル内の地物](./sources-and-layers.md) |
+| アイコンや地名を選ぶ | `map.setSymbolLayout`、`map.pickSymbol` | [地点とアイコン](./points-and-icons.md) |
+| 建物の高さと選択色を変える | `setBuildingMode`、`getBuildingScale`、`setBuildingHighlight` | [建物](./sources-and-layers.md) |
+| 描画回数と GPU の処理時間を調べる | 計測用ビューの `startGpuMeasurement`、`resources` | [描画設定と計測](./rendering.md) |
 | 地図タイルを重ねて出典を表示する | `data.addSource`、`map.addLayer`、`map.getAttributions` | [ソースとレイヤー](./sources-and-layers.md) |
 | 地点の座標や属性を更新し、アイコンを変える | 地点ソースの `updateMany`、`observePoint`、アイコンレイヤーの `setFeatureStyles` | [地点とアイコン](./points-and-icons.md) |
 | 道路や建物を描き、クリックで属性を読む | ベクターソースの `replaceFeatures`、レイヤーの `pickExtrusion`、タイル地図の `pickBuilding` | [自分で用意した地物](./vector-layers.md)・[配信タイル内の地物](./sources-and-layers.md#読み込んだ地物の属性を調べる) |

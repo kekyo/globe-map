@@ -7,7 +7,7 @@ import type { observeMvtLoad } from './mvt-load-probe.ts';
 import type { GlobeMap } from '../../src/types.ts';
 import type { FrameMeasurement } from '../../src/measurement.ts';
 import type { firstMvtDetail } from './mvt-detail.ts';
-import type { createTerrainSummaryGpuTimer } from '../terrain-summary-gpu-timer.ts';
+import type { createGpuTimer } from '../../src/gpu-timer.ts';
 import type { MvtTerrainCondition } from './mvt-terrain.ts';
 import type { measureMvtTransition } from './mvt-transition.ts';
 
@@ -34,7 +34,7 @@ export const measureMvtScene = async (
     mode: 'load' | 'edges' | 'pan' | 'continuous' | 'pan-detail' | 'long-pan';
     round: number;
     fade: number;
-    createTimer: typeof createTerrainSummaryGpuTimer | undefined;
+    createTimer: typeof createGpuTimer | undefined;
   },
   terrainCondition: MvtTerrainCondition = 'sphere',
   inspectMotion = false,

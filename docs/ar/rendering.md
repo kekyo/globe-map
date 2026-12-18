@@ -107,6 +107,52 @@ window.addEventListener('pagehide', () => session.release(), { once: true });
 
 عند الرغبة في قياس المصادر الفعلية المستخدمة في التطبيق أو عمليات الكاميرا، يُستخدم `createObservedGlobeData` الموجود في `globe-map/benchmark` نفسه. بعد تسجيل البيانات وإنشاء العرض باستخدام `createObservedView`، يبدأ التسجيل عند استدعاء `setRecording(true)` من القيمة العائدة، مما يتيح استقبال قيم القياس لكل إطار عبر دالة الاستدعاء. يمكن التحقق من موارد الذاكرة وموارد التصيير في تلك اللحظة عبر `resources()`. أما عند الرغبة في قياس حساب وقت التشغيل وحساب القياسات فقط، فيُستخدم `createObservedTimelineCalculation` و `createObservedTimelineMarksCalculation`. [معلمات وقيم إرجاع واجهة القياس](../../globe-map/src/benchmark.ts)
 
+## قياس عدد أوامر الرسم ووقت المعالجة على وحدة الرسوميات
+
+استدعِ `startGpuMeasurement()` في عرض أنشأته باستخدام `createObservedView` لبدء قياس أداء WebGL. يقيس المثال التصيير الأول على لوحة رسم جديدة. يمكنك قياس كل عرض على حدة بمعزل عن `setRecording`.
+
+```ts
+import { createObservedGlobeData } from 'globe-map/benchmark';
+
+const surface = document.createElement('canvas');
+surface.style.cssText = 'display: block; width: 320px; height: 200px';
+canvas.after(surface);
+const dataset = await createObservedGlobeData();
+const view = dataset.createObservedView(surface, {
+  view: { lng: 0, lat: 0, z: 12000000, bearing: 0 },
+}, () => {}, () => {});
+try {
+  const interval = view.startGpuMeasurement();
+  await new Promise<void>((resolve) => {
+    const off = view.map.on('idle', () => {
+      off();
+      resolve();
+    });
+  });
+  const result = await interval.stop();
+  console.log(result.drawArrays, result.drawElements, result.submitMs);
+  console.log(result.peakTextureBytes, result.samples, result.status);
+} finally {
+  view.map.release();
+  dataset.release();
+}
+```
+
+يتوقف العدّ فور استدعاء `stop()`. انتظر النتيجة قبل بدء قياس آخر. مهلة الانتظار الافتراضية خمس ثوانٍ. استخدم `startGpuMeasurement(1000)` لتحديدها بثانية واحدة.
+
+| المقياس | قراءة النتيجة |
+| --- | --- |
+| أوامر الرسم | يحصي `drawArrays` و`drawElements` أوامر الرسم العادية، ويحصي `drawArraysInstanced` و`drawElementsInstanced` أوامر رسم نسخ متعددة من الشكل دفعة واحدة. |
+| وقت المعالج المركزي | يجمع `submitMs` وقت استدعاء أنواع أوامر الرسم الأربعة بالمللي ثانية. |
+| البرامج | يحصي `programCreations` البرامج المُنشأة خلال القياس، ويحصي `programs` البرامج المتبقية عند انتهائه. |
+| حجم الأنسجة | يبيّن `textureBytesAtStart` و`textureBytes` و`peakTextureBytes` الحجم بالبايت عند البداية والنهاية وفي الذروة على الترتيب. |
+
+يُحسب حجم الأنسجة من أبعادها وتنسيقاتها. يشمل ذلك الأنسجة ثنائية الأبعاد بتنسيقات RGBA8 وRGBA32F وR32F وR32UI، بما فيها الصور المصغّرة وصورة ألوان المشهد. تُستبعد مخازن العمق والتصيير. تختلف هذه القيمة عن استهلاك الذاكرة الفعلية لوحدة الرسوميات أو ذاكرة WebAssembly. يعرض `view.resources().gpu` الحجم الحالي وعدد البرامج حتى خارج فترة القياس.
+
+يسرد `samples` النتائج بترتيب الإطارات. عندما تكون قيمة `status` هي `ready`، يبيّن `ms` الوقت المنقضي على وحدة الرسوميات بالمللي ثانية، بما فيه وقت انتظار الأوامر. وإلا تكون قيمة `ms` هي `null` ويبيّن `status` السبب. تعني `unsupported` غياب [امتداد التوقيت في WebGL](https://registry.khronos.org/webgl/extensions/EXT_disjoint_timer_query_webgl2/)، و`disjoint` انقطاع استمرارية الساعة، و`timeout` انتهاء المهلة. تجنّب إجراء قياسين متزامنين للوقت المنقضي في سياق WebGL نفسه.
+
+تكون قيمة `result.status` لفترة القياس عادةً `complete`. تتغيّر إلى `context-lost` عند فقدان السياق وإلى `released` عند إغلاق العرض. تُلغى الاستعلامات المعلّقة في الحالتين. يمكنك بدء قياس جديد بعد استعادة السياق.
+
 ## علاقة الترتيب بين المباني والتسميات
 
 بحال افتراضي، إذا كان هناك مباني في المقدمة، فإن الأجزاء المتداخلة من أسماء الأماكن وأسماء الطرق التي تتداخل مع المباني تُخفى. حجم النص ثابت على الشاشة. تسميات الأماكن والطرق بصيغة MVT ورموز نقاط الاهتمام (POI) تتجه نحو الكاميرا بناءً على عمق النقطة التي تم وضعها. الصور التي تم ضبطها باستخدام `setLineLabels()` تتبع عمق المسار على طول المسار. تُصوّر النصوص الموجودة في الصور النقطية (Raster) على السطح الأرضي مع الصورة نفسها.

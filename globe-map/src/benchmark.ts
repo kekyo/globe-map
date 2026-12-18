@@ -3,6 +3,7 @@
 // Under MIT
 // https://github.com/kekyo/globe-map
 
+import { createGpuObservation } from './gpu-observation.ts';
 import { releaseMethods } from './disposal.ts';
 import pinSvg from '../assets/drop-pin.svg?raw';
 import { createGlobeDataRuntime } from './globe-data.ts';
@@ -25,6 +26,12 @@ import {
 } from './height-grid-factory.ts';
 import type { HeightGridFactory } from './height-grid-factory-types.ts';
 
+export type {
+  GpuMeasurement,
+  GpuMeasurementSession,
+  GpuResources,
+} from './gpu-observation.ts';
+export type { GpuSample } from './gpu-timer.ts';
 export type { FrameMeasurement, InputMeasurement } from './measurement.ts';
 export type { AllocationStatistics, AllocationUsage } from './core.ts';
 export type { RecordingState } from './benchmark-workload.ts';
@@ -95,6 +102,7 @@ export const createObservedGlobeData = async (
       observeView(
         runtime.open(canvas, options, {
           meter,
+          observeGpu: createGpuObservation,
           beforeFrame,
           afterFrame: onFrame,
         }),
@@ -109,6 +117,14 @@ const observeView = (
 ) => {
   return {
     map: globe.map,
+    /** Starts a view-local WebGL interval independently of setRecording.
+     * @param timeoutMs Positive time limit in milliseconds for collecting results after stop (default 5000).
+     * @returns A handle whose stop method asynchronously returns draw counts, storage and GPU samples.
+     * @remarks Finish the preceding interval first. Do not run another elapsed-time query on this context. */
+    startGpuMeasurement: (timeoutMs?: number) => {
+      if (!globe.gpu) throw new Error('GPU observation requires a WebGL view.');
+      return globe.gpu.start(timeoutMs);
+    },
     /** @param resetPeak Restarts the peak at current ownership. @returns Resident vector bytes and cumulative geometry work. */
     vectorStatistics: (resetPeak = false) => {
       const [bytes, peakBytes, builds, queries, primitives] =
@@ -202,6 +218,7 @@ const observeView = (
     resetAllocationPeaks: globe.core.resetAllocationPeaks,
     /** @returns Wasm capacity, live history/projection ownership, all native attributes and tracked resource counts. */
     resources: () => ({
+      gpu: globe.gpu?.resources() ?? { textureBytes: 0, programs: 0 },
       wasmCapacityBytes: globe.core.memory.buffer.byteLength,
       // Exclusive owner bytes and shared attribute-reference bytes are distinct
       // quantities. Neither is interchangeable with allocated Wasm capacity.

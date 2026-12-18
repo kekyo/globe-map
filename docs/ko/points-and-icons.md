@@ -184,3 +184,16 @@ icons.setLineLabels([{
 `data.createLineLabelPath`가 반환하는 경로는 동일한 데이터를 사용하는 다른 뷰에서도 표시할 수 있습니다. `setLineLabels`는 해당 레이어의 라벨을 한 번에 대체합니다. `icons.setLineLabels([])`로 지울 수 있습니다.
 
 ![오른쪽을 가리키는 노란색 화살표와 경로를 따라 표시된 ‘항로’라는 뜻의 일본어 글자](../../images/marker-and-label.png)
+
+## 아이콘과 지명 선택하기
+
+`map.pickSymbol({ x, y })`에 캔버스 왼쪽 위를 기준으로 CSS 픽셀 좌표를 전달합니다. 마지막 프레임의 맨 앞 기호를 반환하며 대상이 없으면 `undefined`를 반환합니다. `layerId`는 표시 레이어를 가리킵니다. `icon`의 `id`는 지점 ID이고 `line-label`은 라벨 ID 또는 생략 시 이미지 ID입니다. `sourceLayer`와 `featureId`로 원본 MVT 지물을 확인합니다.
+
+같은 `group`에서는 `priority`가 높은 레이어부터 자리를 확보합니다. 기본값은 0이고 동점이면 위쪽 레이어가 우선합니다. `preferredId`로 선택한 기호를 우선하고, 생략하면 원래 순서로 돌아갑니다. `null`을 전달하면 겹침을 허용합니다.
+
+```ts
+map.setSymbolLayout('cities', { group: 'names', priority: 10 });
+map.setSymbolLayout('towns', { group: 'names', preferredId: townId });
+map.setSymbolLayout('towns', { group: 'names' });
+map.setSymbolLayout('towns', null);
+```
