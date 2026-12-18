@@ -457,13 +457,11 @@ export interface GlobeMap extends Disposable {
    * @returns Feature queries scoped to tiles displayed by this view. */
   readonly getMvtFeatures: (source: MvtSource) => MvtViewFeatures;
   /** @param point CSS pixels relative to the canvas. @returns The frontmost symbol in the last frame, if any. */
-  readonly pickSymbol: (
-    point: ScreenPoint
-  ) => import('./symbols.ts').SymbolHit | undefined;
+  readonly pickSymbol: (point: ScreenPoint) => SymbolHit | undefined;
   /** Set cross-layer collision priorities. @param layerId Icon or MVT layer ID. @param layout Group and priority, or null for independent placement. */
   readonly setSymbolLayout: (
     layerId: string,
-    layout: import('./symbols.ts').SymbolLayout | null
+    layout: SymbolLayout | null
   ) => void;
   /** @returns A stable immutable layer order, from bottom to top. */
   readonly getLayers: () => readonly GlobeLayer[];
@@ -1318,6 +1316,8 @@ import type {
   IconImage,
   IconLayer,
   IconLayerOptions,
+  SymbolLayout,
+  SymbolHit,
 } from './icon-types.ts';
 export type {
   AddIconOptions,

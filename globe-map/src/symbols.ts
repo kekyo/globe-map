@@ -5,29 +5,8 @@
 
 import type { ScreenPoint } from './types.ts';
 import type { VectorId } from './vector-types.ts';
+import type { SymbolLayout, SymbolHit } from './icon-types.ts';
 
-/** Optional placement shared by one view's icons, path labels and automatic MVT labels. */
-export interface SymbolLayout {
-  /** Displays with the same nonempty name compete for space. */
-  readonly group: string;
-  /** Larger values win. Equal priorities favor the upper display. */
-  readonly priority?: number;
-  /** A selected identity takes precedence within its group. Omit to restore normal order. */
-  readonly preferredId?: VectorId;
-}
-/** A symbol in the last presented frame. */
-export interface SymbolHit {
-  /** Display identifier. */
-  readonly layerId: string;
-  /** Point, line label or MVT feature identity. */
-  readonly id: VectorId;
-  /** Kind of geometry used for hit testing. */
-  readonly kind: 'icon' | 'line-label' | 'mvt';
-  /** Physical layer for MVT-derived symbols. */
-  readonly sourceLayer?: string;
-  /** MVT identity accepted by getMvtFeatures().getFeature(). */
-  readonly featureId?: VectorId;
-}
 type Candidate = {
   id: VectorId;
   corners: readonly ScreenPoint[];

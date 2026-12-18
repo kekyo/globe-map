@@ -3,7 +3,7 @@
 // Under MIT
 // https://github.com/kekyo/globe-map
 
-import { createSymbolFrame, type SymbolLayout } from './symbols.ts';
+import { createSymbolFrame } from './symbols.ts';
 import { createExtrusionDisplay } from './extrusion-display.ts';
 import { createExtrusionShadows, type ShadowCaster } from './shadow-map.ts';
 import { createExtrusionFeatureScales } from './extrusion-feature-scales.ts';
@@ -32,6 +32,7 @@ import type {
   LinkedIconImage,
   LinkedIconUpdate,
   LineLabel,
+  SymbolLayout,
 } from './icon-types.ts';
 import type { createViewState } from './view-state';
 import { createLayerAppearance } from './layer-appearance';
