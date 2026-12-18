@@ -1884,7 +1884,7 @@ export const createLayerEngine = (
           symbols.icons(
             layerId,
             'sourceLayer' in layer.layer ? layer.layer.sourceLayer : undefined,
-            layer.icon.symbolFrame(),
+            layer.icon.symbolFrame,
             layer.source.getPointStore(),
             layout,
             style.color[3]
@@ -2002,6 +2002,7 @@ export const createLayerEngine = (
           layer.featureScales?.moving()
       ),
     lose: (): void => {
+      lastSymbols = undefined;
       // Retire this generation's shared handles even if one display release fails.
       // Late leases cannot delete restored-generation buffers.
       completeDisposal([

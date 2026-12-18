@@ -81,7 +81,11 @@ export const createIconDisplay = (
     linked,
     setLineLabels: lineLabels.set,
     labelPlacements: lineLabels.placements,
-    symbolFrame: () => (output.frame ??= output.geometry.frame()),
+    symbolFrame: () => {
+      if (!output.frame || output.frame.indices.buffer !== core.memory.buffer)
+        output.frame = output.geometry.frame();
+      return output.frame;
+    },
     setMaskHalo: (color: IconStyle['color'] | null) => {
       if (
         color !== null &&

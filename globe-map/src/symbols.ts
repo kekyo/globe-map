@@ -194,80 +194,73 @@ export const createSymbolFrame = (
     icons: (
       layerId: string,
       sourceLayer: string | undefined,
-      frame: import('./icon-geometry.ts').IconFrame,
+      readFrame: () => import('./icon-geometry.ts').IconFrame,
       points: ReturnType<typeof import('./points.ts').createPointStore>,
       layout: SymbolLayout | undefined,
       alpha: number
     ) => {
+      const frame = readFrame();
       if (!frame.indexCount) return;
       const epoch = points.symbolEpoch();
-      const invisible = new Set<number>();
-      if (layout) blocked.set(layerId, invisible);
-      const surfaces = new Map<number, ReturnType<typeof surfaceSymbol>>();
-      // The next preparation may grow the heap or recycle a slot. Copy only the visible
-      // order and its homogeneous positions. Resolve IDs lazily on pointer input.
-      const length = frame.indexCount / 6;
-      const order = new Uint32Array(length),
-        xy = new Float32Array(length * 8);
-      const corners = (i: number) =>
-        surfaces.get(i)?.points ??
-        [0, 2, 4, 6].map((n) => ({ x: xy[i * 8 + n], y: xy[i * 8 + n + 1] }));
-      for (let i = 0; i < length; i++) {
-        const slot = frame.indices[i * 6] >>> 2;
-        order[i] = slot;
-        const tint = frame.paint[slot * 40 + 7];
-        if (
-          (tint < 0 ? alpha : tint) === 0 ||
-          frame.paint[slot * 40 + 9] === 0
-        ) {
-          invisible.add(slot);
-          continue;
-        }
-        const testSphere = frame.paint[slot * 40 + 8] > 0.5;
+      // Preserve the draw order from this preparation, including shared icon buffers.
+      // Only a collision group needs to examine all positions on every frame.
+      const invisible = layout ? new Set<number>() : undefined;
+      const camera = (sphere ??= draw.values(18, 9).slice());
+      const quad = () => Array.from({ length: 4 }, () => ({ x: 0, y: 0 }));
+      const project = (
+        view: typeof frame,
+        slot: number,
+        corners: ReturnType<typeof quad>
+      ) => {
+        const tint = view.paint[slot * 40 + 7];
+        if ((tint < 0 ? alpha : tint) === 0 || view.paint[slot * 40 + 9] === 0)
+          return;
+        const testSphere = view.paint[slot * 40 + 8] > 0.5;
         for (let j = 0; j < 4; j++) {
           const at = slot * 16 + j * 4,
-            w = frame.corners[at + 3];
-          if (testSphere || w < Math.abs(frame.corners[at + 2]) || w <= 0) {
-            const surface = surfaceSymbol(
-              frame.corners.subarray(slot * 16, slot * 16 + 16),
+            w = view.corners[at + 3];
+          if (testSphere || w < Math.abs(view.corners[at + 2]) || w <= 0)
+            return surfaceSymbol(
+              view.corners.subarray(slot * 16, slot * 16 + 16),
               width,
               height,
-              testSphere ? (sphere ??= draw.values(18, 9).slice()) : undefined
+              testSphere ? camera : undefined
             );
-            surfaces.set(i, surface);
-            break;
-          }
-          xy[8 * i + j * 2] = ((1 + frame.corners[at] / w) * width) / 2;
-          xy[8 * i + j * 2 + 1] =
-            ((1 - frame.corners[at + 1] / w) * height) / 2;
+          corners[j].x = ((1 + view.corners[at] / w) * width) / 2;
+          corners[j].y = ((1 - view.corners[at + 1] / w) * height) / 2;
         }
-        if (layout && !invisible.has(slot)) {
+        return corners;
+      };
+      if (layout && invisible) {
+        blocked.set(layerId, invisible);
+        for (let i = 0; i < frame.indexCount; i += 6) {
+          const slot = frame.indices[i] >>> 2;
+          const projected = project(frame, slot, quad());
+          if (!projected) continue;
           const id = points.symbolId(slot, epoch);
           if (id !== undefined)
             items.push({
               id,
-              corners: corners(i),
+              corners: Array.isArray(projected) ? projected : projected.points,
               layout,
               reject: () => invisible.add(slot),
             });
         }
       }
       icons.push((p) => {
-        for (let i = length - 1; i >= 0; i--) {
-          if (invisible.has(order[i])) continue;
-          const surface = surfaces.get(i);
-          if (surface) {
-            if (!surface.contains(p)) continue;
-          } else {
-            const k = i * 8;
-            if (
-              p.x < Math.min(xy[k], xy[k + 2], xy[k + 4], xy[k + 6]) ||
-              p.x > Math.max(xy[k], xy[k + 2], xy[k + 4], xy[k + 6])
-            )
-              continue;
-            if (!insideSymbol(corners(i), p)) continue;
-          }
-          const slot = order[i];
+        // A heap growth detaches typed arrays without changing the prepared geometry.
+        // Rebind them on demand and never read a replacement frame or a recycled ID.
+        const view = frame.indices.byteLength ? frame : readFrame();
+        if (view.preparation !== frame.preparation) return;
+        const corners = quad();
+        for (let i = view.indexCount - 6; i >= 0; i -= 6) {
+          const slot = view.indices[i] >>> 2;
+          if (invisible?.has(slot)) continue;
+          const projected = project(view, slot, corners);
+          if (!projected) continue;
+          if (Array.isArray(projected)) {
+            if (!insideSymbol(projected, p)) continue;
+          } else if (!projected.contains(p)) continue;
           const id = points.symbolId(slot, epoch);
           if (id !== undefined)
             return {
