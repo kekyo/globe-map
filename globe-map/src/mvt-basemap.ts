@@ -377,7 +377,36 @@ export const createMvtBasemap = (
         sharing
       );
       let lastSelection: Parameters<typeof overlay.select> | undefined;
-      let flatId: string | undefined, flatTiles: typeof resident | undefined;
+      let flatId: string | undefined, flatTile: SurfaceTile | undefined;
+      let checkedTiles: typeof resident | undefined;
+      const updateFootprint = (id: string | undefined) => {
+        if (id === flatId && (!id || checkedTiles === resident)) return;
+        checkedTiles = id ? resident : undefined;
+        // Loading a neighbor leaves the current fill and its GPU packets valid.
+        if (id === flatId && flatTile && resident.includes(flatTile)) return;
+        if (flatTile) footprint.replace([], () => {});
+        flatTile = undefined;
+        flatId = id;
+        if (!id) return;
+        for (const tile of resident) {
+          const part = selectedMvtFootprint(tile, id);
+          if (!part) continue;
+          try {
+            footprint.replace([part], () => {});
+          } catch (error) {
+            if (!(error instanceof Error && error.cause === geometryLimit))
+              throw error;
+            // As with optional roofs, keep the underlying map drawable and
+            // retry when the camera or the set of resident tiles changes.
+            return;
+          }
+          flatTile = tile;
+          // A selection-only frame skips tile selection. A newly created
+          // constant-height surface still needs the current camera settings.
+          if (lastSelection) overlay.select(...lastSelection);
+          return;
+        }
+      };
       const project = createMvtBuildingProjection();
       let previousFrame: Float32Array | undefined;
       let previousCandidates: typeof candidates | undefined;
@@ -434,6 +463,7 @@ export const createMvtBasemap = (
         ...solids,
         select: (...args: Parameters<typeof solids.select>) => {
           lastSelection = args;
+          if (!flatTile) checkedTiles = undefined;
           solids.select(...args);
           overlay.select(...args);
         },
@@ -517,17 +547,9 @@ export const createMvtBasemap = (
           // A flat building, or one below the detail budget, has no mesh to
           // tint. Drape only its painted ring on the same surface as the map.
           const id = highlight?.footprintId;
-          const next =
-            id && !buildings.owner(id)?.hasFeature(id) ? id : undefined;
-          if (next !== flatId || (next && flatTiles !== resident)) {
-            const part = next && selectedMvtFootprint(resident, next);
-            footprint.replace(part ? [part] : [], () => {});
-            flatId = next;
-            flatTiles = next ? resident : undefined;
-            // A selection-only frame skips tile selection. A newly created
-            // constant-height surface still needs the current camera settings.
-            if (part && lastSelection) overlay.select(...lastSelection);
-          }
+          updateFootprint(
+            id && !buildings.owner(id)?.hasFeature(id) ? id : undefined
+          );
           overlay.prepare(camera, ground);
           view = camera;
         },
@@ -580,8 +602,8 @@ export const createMvtBasemap = (
           cover = undefined;
           solids.dispose();
           overlay.dispose();
-          if (flatId) footprint.replace([], () => {});
-          flatId = flatTiles = lastSelection = undefined;
+          updateFootprint(undefined);
+          lastSelection = undefined;
           updateBuildings([]);
           previousCandidates = undefined;
           ranked = chosen = [];

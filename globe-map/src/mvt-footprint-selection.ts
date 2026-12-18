@@ -26,49 +26,47 @@ export const paintedMvtFootprints = (painted: readonly MvtPaintedFeature[]) => {
 };
 
 /** Copies one painted exterior and its holes into a draped fill, even across overzoomed children.
- * @param tiles Currently displayed imagery with source path indices.
+ * @param tile Displayed tile with the source path indices that were painted.
  * @param id Tile-local footprint identity, including its layer, feature and exterior start.
  * @returns A detached part or undefined while the footprint is absent. */
 export const selectedMvtFootprint = (
-  tiles: readonly (MvtResidentTile & {
+  tile: MvtResidentTile & {
     footprints: ReadonlyMap<string, Uint32Array>;
-  })[],
+  },
   id: string
 ): VectorGeometryPart | undefined => {
   const start = Number(id.slice(id.lastIndexOf('/') + 1));
-  for (const tile of tiles) {
-    for (const [group, indices] of tile.footprints) {
-      // Avoid reopening attributes of unrelated source tiles. Only the full
-      // identity check below can authorize a ring, including multipart features.
-      if (!id.startsWith(`${group}/${tile.key}/`)) continue;
-      const { data } = tile.decode(group).part;
-      const paths = data.paths;
-      const index = indices.find((i) => paths[i].start === start);
-      if (index === undefined) continue;
-      const outer = paths[index];
-      const feature = data.features[outer.feature];
-      if (mvtBuildingHit(group, feature.id, outer).footprintId !== id) continue;
-      let end = index + 1;
-      while (paths[end]?.kind === 'hole') end++;
-      const last = paths[end - 1];
-      return {
-        group,
-        data: {
-          features: [{ id, properties: {} }],
-          paths: paths.slice(index, end).map((path) => ({
-            kind: path.kind,
-            feature: 0,
-            start: path.start - start,
-            count: path.count,
-          })),
-          coordinates: data.coordinates.slice(
-            start * 3,
-            (last.start + last.count) * 3
-          ),
-          space: data.space,
-          clipToTile: true,
-        },
-      };
-    }
+  for (const [group, indices] of tile.footprints) {
+    // Avoid reopening attributes of unrelated source tiles. Only the full
+    // identity check below can authorize a ring, including multipart features.
+    if (!id.startsWith(`${group}/${tile.key}/`)) continue;
+    const { data } = tile.decode(group).part;
+    const paths = data.paths;
+    const index = indices.find((i) => paths[i].start === start);
+    if (index === undefined) continue;
+    const outer = paths[index];
+    const feature = data.features[outer.feature];
+    if (mvtBuildingHit(group, feature.id, outer).footprintId !== id) continue;
+    let end = index + 1;
+    while (paths[end]?.kind === 'hole') end++;
+    const last = paths[end - 1];
+    return {
+      group,
+      data: {
+        features: [{ id, properties: {} }],
+        paths: paths.slice(index, end).map((path) => ({
+          kind: path.kind,
+          feature: 0,
+          start: path.start - start,
+          count: path.count,
+        })),
+        coordinates: data.coordinates.slice(
+          start * 3,
+          (last.start + last.count) * 3
+        ),
+        space: data.space,
+        clipToTile: true,
+      },
+    };
   }
 };

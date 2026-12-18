@@ -1716,9 +1716,15 @@ it('keeps a subpixel building visible and pickable and restores its mesh when it
     };
     const frame=async action=>{
       meshes=0;
-      await new Promise(done=>{const off=map.on('render',()=>{off();done();});action();});
+      await new Promise((done,reject)=>{
+        const fail=e=>{off();reject(e.error);};
+        const off=map.on('render',()=>{off();window.removeEventListener('error',fail);done();});
+        window.addEventListener('error',fail,{once:true});
+        action();
+      });
       const p=map.project(at);
-      return {solid:meshes>0,hit:layer.pickBuilding(p)?.footprintId,red:harness.sample([[p.x,p.y]])[0][0]};
+      const [red,green]=harness.sample([[p.x,p.y]])[0];
+      return {solid:meshes>0,hit:layer.pickBuilding(p)?.footprintId,red,green};
     };
     try {
       const shadows={mode:'fixed',directionToLight:[1,0,0.2],ambient:1,softness:0,shadowStrength:0.7};
@@ -1730,10 +1736,29 @@ it('keeps a subpixel building visible and pickable and restores its mesh when it
       frames.push(await frame(()=>map.setView({lng:lng+0.0001})));
       rejectBuilding=false;
       frames.push(await frame(()=>map.setView({lng})));
-      return {frames,rejected};
+      const solid=await frame(()=>layer.setBuildingHighlight(frames[0].hit,'#00ff00'));
+      // If even the fallback fill exceeds the budget the map must remain pickable.
+      rejectBuilding=true;
+      const limited=await frame(()=>map.setLighting({mode:'none'}));
+      rejectBuilding=false;
+      const flat=await frame(()=>map.setView({lng:lng+0.0001}));
+      const raised=await frame(()=>map.setLighting(shadows));
+      return {frames,rejected,limited,selection:[solid,flat,raised]};
     } finally {gl.drawArrays=draw;}
   }`);
   expect(result.rejected).toBeGreaterThan(0);
+  expect(result.limited.hit).toBe(result.frames[0].hit);
+  expect(result.limited.red).toBeGreaterThan(100);
+  expect(result.selection.map((v: { solid: boolean }) => v.solid)).toEqual([
+    true,
+    false,
+    true,
+  ]);
+  for (const frame of result.selection) {
+    expect(frame.hit).toBe(result.frames[0].hit);
+    expect(frame.green).toBeGreaterThan(100);
+    expect(frame.green).toBeGreaterThan(frame.red);
+  }
   expect(result.frames.map((v: { solid: boolean }) => v.solid)).toEqual([
     false,
     true,
