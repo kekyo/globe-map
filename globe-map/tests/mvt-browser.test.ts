@@ -2029,9 +2029,21 @@ it('publishes shared worker imagery and inspection data across views and recover
   const evaluate = await openMvtBrowser();
   const results = await evaluate(`async()=>{
     const {createGlobeData}=await import('/src/index.ts');
+    const {sampleCanvasPixels}=await import('/tests/canvas-pixels.ts');
     const original=window.Worker;
+    const theme=(geometry,survey)=>({
+      background:'#112233',
+      layers:{'survey areas':{
+        fillColor:'#00cc77',pointColor:'#ff0000',pointRadius:12,labelFields:[],
+        filter:['all',['==',['geometry-type'],geometry],['==',['get','survey'],survey]],
+      }},
+    });
+    const idle=map=>new Promise((resolve,reject)=>{
+      const off=map.on('idle',()=>{off();fail();resolve();});
+      const fail=map.on('error',e=>{off();fail();reject(e);});
+    });
     const results=[];
-    for(const fail of [false,true]) {
+    for(const [workerCount,fail] of [[1,false],[0,false],[1,true]]) {
       const data=await createGlobeData(),views=[],canvases=[];
       let starts=0, sent=0, received=0, stops=0;
       window.Worker=new Proxy(original,{construct:(target,args)=>{
@@ -2044,46 +2056,73 @@ it('publishes shared worker imagery and inspection data across views and recover
         w.terminate=()=>{stops++;stop();};
         return w;
       }});
-      const source=data.addSource({id:'survey',type:'mvt-xyz',workerCount:2,urlTemplate:'/tests/fixtures/mvt/survey.mvt?z={z}&x={x}&y={y}',maxZoom:0});
+      const source=data.addSource({id:'survey',type:'mvt-xyz',workerCount,urlTemplate:'/tests/fixtures/mvt/survey.mvt?z={z}&x={x}&y={y}',maxZoom:0});
       const open=async()=>{
         const canvas=document.createElement('canvas');
         canvas.style.cssText='width:160px;height:120px';document.body.append(canvas);canvases.push(canvas);
         const map=await data.createGlobeMap(canvas,{view:{lng:-45,lat:12,z:11000000,bearing:0},lighting:{mode:'none'}});
         views.push(map);
-        const settled=new Promise((resolve,reject)=>{map.on('idle',resolve);map.on('error',reject);});
-        map.addLayer({id:'base',type:'mvt',source,tileFadeDurationMs:0});
+        const settled=idle(map);
+        map.addLayer({id:'base',type:'mvt',source,tileFadeDurationMs:0,theme:theme('polygon','local')});
         await settled;
         return map;
       };
-      let single,features,inspected;
+      let single,shared;
+      const frames=[];
       try{
         const a=await open();
         single=sent;
         const b=await open();
+        shared=sent;
         a.release();
         const query=b.getMvtFeatures(source);
-        const ids=query.getFeatureIds('survey areas',0,10);
-        features=ids.length;
-        inspected=query.getFeature('survey areas',ids[1]).paths.length;
+        const locations=[[-25,5],[-52.55859375,36.59788913]].map(([lng,lat])=>{
+          const p=b.project({lng,lat});
+          return [p.x,p.y];
+        });
+        const inspect=()=>{
+          const pixels=sampleCanvasPixels(canvases[1],locations).map(pixel=>pixel.slice(0,3));
+          const features=query.getFeatureIds('survey areas',0,10).map(id=>{
+            const feature=query.getFeature('survey areas',id);
+            return [feature.originalId,feature.properties.survey,feature.paths.length];
+          });
+          frames.push({pixels,features});
+        };
+        inspect();
+        for(const next of [theme('point','local'),theme('point','regional')]){
+          const settled=idle(b);
+          b.getLayer('base').setTheme(next);
+          await settled;
+          inspect();
+        }
       } finally {
         window.Worker=original;
         views.forEach(v=>v.release());data.release();canvases.forEach(c=>c.remove());
       }
-      results.push({starts,single,sent,received,stops,features,inspected});
+      results.push({starts,single,shared,sent,received,stops,frames});
     }
     return results;
   }`);
+  const background = [17, 34, 51];
+  const features = [
+    [9, 'local', 0],
+    [10, 'local', 2],
+    [11, 'local', 3],
+  ];
   for (const row of results) {
-    expect(row.features).toBe(3);
-    expect(row.inspected).toBeGreaterThan(0);
-    expect(row.starts).toBeGreaterThan(0);
-    expect(row.sent).toBe(row.single);
+    expect(row.shared).toBe(row.single);
+    expect(row.frames).toEqual([
+      { pixels: [[0, 204, 119], background], features },
+      { pixels: [background, [255, 0, 0]], features },
+      { pixels: [background, background], features },
+    ]);
   }
-  expect(results[0].sent).toBeGreaterThan(0);
+  expect(results[0].single).toBeGreaterThan(0);
+  expect(results[0].sent).toBeGreaterThan(results[0].shared);
   expect(results[0].received).toBe(results[0].sent);
   expect(results[0].stops).toBe(results[0].starts);
-  expect(results[1].starts).toBe(1);
-  expect(results[1].sent).toBe(0);
+  expect(results[1]).toMatchObject({ starts: 0, sent: 0 });
+  expect(results[2]).toMatchObject({ starts: 1, sent: 0 });
 });
 
 it('matches street imagery, restored road names and footprint identities with and without workers', async () => {
@@ -2415,3 +2454,106 @@ it('keeps a selected roof pickable through an animated reversal on video', async
     await evaluate.call('browser_stop_video', {});
   }
 }, 180000);
+
+it.each(['scalar', 'simd'])(
+  'picks one joined Lake Biwa label and a moving point while turning the %s map on video',
+  async (wasm) => {
+    const evaluate = await openMvtBrowser();
+    const result = await evaluate(`async()=>{
+      const lng=899.5/1024*360-180,lat=Math.atan(Math.sinh(Math.PI*(1-2*404.5/1024)))*180/Math.PI;
+      const map=await harness.mount({wasm:'${wasm}',view:{lng,lat,z:115000,bearing:0,pitch:0},
+        lighting:{mode:'none'},stars:{enabled:false}},'video');
+      map.setGroundColor('#122437');
+      // One horizontal line from (0,2048) to (4096,2048) in each adjacent tile.
+      const text='琵琶湖',name=new TextEncoder().encode(text);
+      const feature=[8,1,18,2,0,0,24,2,34,8,9,0,128,32,10,128,64,0];
+      const layer=[120,2,10,5,...new TextEncoder().encode('water'),18,feature.length,...feature,
+        26,4,...new TextEncoder().encode('name'),34,2+name.length,10,name.length,...name,40,128,32];
+      const bytes=Uint8Array.of(26,layer.length,...layer);
+      const original=window.fetch.bind(window);
+      window.fetch=async(url,init)=>{
+        if(!String(url).includes('/lake/'))return await original(url,init);
+        return new Response(/[/]10[/](898|899|900)[/]404$/.test(String(url))?bytes:new Uint8Array());
+      };
+      const idle=()=>new Promise(r=>{const off=map.on('idle',()=>{off();r();});});
+      const source=map.data.addSource({id:'lake',type:'mvt-xyz',urlTemplate:'/lake/{z}/{x}/{y}',minZoom:10,maxZoom:10});
+      const water=map.addLayer({id:'water',type:'line',source,sourceLayer:'water',
+        joinBy:['name'],paint:{color:'#4088dd',width:3,dash:[6,3]}});
+      const points=map.data.addSource({id:'boat',type:'points'});
+      points.add([{id:17,lng:lng-.2,lat:lat-.15,z:0}]);
+      map.addLayer({id:'boat',type:'icons',source:points,style:{image:await harness.whiteIcon(),width:20,height:20,anchor:[.5,.5],color:[1,0,1,1]}});
+      const ink=document.createElement('canvas');
+      ink.width=80;ink.height=24;
+      const pen=ink.getContext('2d');
+      pen.fillStyle='#00ffff';pen.fillRect(0,0,80,24);
+      pen.fillStyle='black';pen.font='bold 16px sans-serif';pen.textAlign='center';pen.fillText(text,40,18);
+      const image=await map.data.addIcon({id:'lake-name',image:pen.getImageData(0,0,80,24)});
+      const labels=map.addLayer({id:'names',type:'icons',source:map.data.addSource({id:'names',type:'points'}),style:{image,width:80,height:24}});
+      await idle();
+      const lines=water.getJoinedLines();
+      const paths=lines.map(({vertices})=>map.data.createLineLabelPath(vertices));
+      labels.setLineLabels(paths.map(path=>({id:text,path,image,width:80,height:24,placement:'fixed'})));
+      for(const path of paths)path.release();
+      await idle();
+      window.moveLake=async()=>{
+        const frames=[],start=harness.startVideoMotion(),interpolation={mode:'feedback',durationMs:900};
+        const off=map.on('render',()=>{
+          const p=map.project(points.getPointState(17).current),mid=map.project({lng,lat});
+          const pixel=harness.sample([[p.x,p.y]])[0];
+          frames.push([map.pickSymbol(mid)?.id,map.pickSymbol(p)?.id,p.x,pixel[0],pixel[2],water.getJoinedLines().length]);
+        });
+        points.update({id:17,lng:{value:lng+.2,interpolation}},start);
+        map.setView({lng:{value:lng+.08,interpolation},bearing:{value:32,interpolation}},start);
+        await idle();off();return frames;
+      };
+      return lines.map(line=>line.featureIds.map(id=>source.getFeature('water',id).properties.name));
+    }`);
+    expect(result).toEqual([['琵琶湖', '琵琶湖', '琵琶湖']]);
+    const filename = resolve('artifacts/mvt-browser/lake-' + wasm + '.webm');
+    await evaluate.call('browser_start_video', {
+      filename,
+      size: { width: 800, height: 600 },
+      fps: 12,
+    });
+    try {
+      const frames = await evaluate('async()=>await window.moveLake()');
+      expect(frames.length).toBeGreaterThan(5);
+      expect(frames.at(-1)[2] - frames[0][2]).toBeGreaterThan(80);
+      for (const [label, point, , red, blue, count] of frames) {
+        expect([label, point, count]).toEqual(['琵琶湖', 17, 1]);
+        expect(Math.min(red, blue)).toBeGreaterThan(240);
+      }
+    } finally {
+      await evaluate.call('browser_stop_video', {});
+    }
+    const centers: number[] = [];
+    await decodeVideoFrames(
+      filename,
+      'scale=400:300',
+      400 * 300 * 3,
+      (frame) => {
+        let cyan = 0,
+          magenta = 0,
+          x = 0;
+        for (let i = 0; i < frame.length; i += 3) {
+          const r = frame[i],
+            g = frame[i + 1],
+            b = frame[i + 2];
+          if (r < 80 && g > 185 && b > 185) cyan++;
+          if (r > 180 && g < 90 && b > 180) {
+            magenta++;
+            x += (i / 3) % 400;
+          }
+        }
+        if (!magenta && !cyan) return;
+        // One 80 x 24 label at half resolution, less text and compression at the edges.
+        expect(cyan).toBeGreaterThan(200);
+        expect(cyan).toBeLessThan(550);
+        expect(magenta).toBeGreaterThan(30);
+        centers.push(x / magenta);
+      }
+    );
+    expect(Math.max(...centers) - Math.min(...centers)).toBeGreaterThan(35);
+  },
+  180000
+);

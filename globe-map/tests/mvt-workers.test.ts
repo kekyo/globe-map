@@ -17,7 +17,11 @@ const worker = () => ({
   postMessage: vi.fn(),
   terminate: vi.fn(),
 });
-const request = { wire: new Uint8Array([1, 2, 3]) } as MvtRequest;
+const request: MvtRequest = {
+  wire: new Uint8Array([1, 2, 3]),
+  address: { z: 0, x: 0, y: 0 },
+  names: ['streets'],
+};
 
 it('leaves small devices at two workers and honors explicit limits on larger hosts', () => {
   expect(resolveMvtWorkerCount(undefined, undefined)).toBe(2);
@@ -64,7 +68,7 @@ it('matches results in reverse order and respects the latest priority of queued 
   expect(b.terminate).toHaveBeenCalledOnce();
 });
 
-it('cancels running and waiting tiles, and closes late bitmaps without disturbing newer jobs', async () => {
+it('cancels running and waiting tiles and closes late bitmaps after the filter changes', async () => {
   const a = worker();
   const pool = createMvtPool(1, () => a as unknown as Worker);
   const controllers = [
@@ -72,9 +76,21 @@ it('cancels running and waiting tiles, and closes late bitmaps without disturbin
     new AbortController(),
     new AbortController(),
   ];
-  const [first, second, third] = controllers.map((c) =>
-    pool.run(request, c.signal, () => 0)
-  );
+  const [first, second, third] = controllers.map((c, i) => {
+    const filter = ['==', ['get', 'kind'], ['rail', 'ferry', 'road'][i]];
+    const input: MvtRequest = {
+      ...request,
+      style: {
+        view: request.address,
+        theme: { layers: { streets: { filter } } },
+        size: 512,
+        fallback: 5,
+        mode: 'flat',
+        heightMode: 'fixed',
+      },
+    };
+    return pool.run(input, c.signal, () => 0);
+  });
   const id = a.postMessage.mock.calls[0][0].id;
   controllers[1].abort();
   controllers[0].abort();
@@ -83,12 +99,19 @@ it('cancels running and waiting tiles, and closes late bitmaps without disturbin
   const close = vi.fn();
   a.onmessage!({ data: { id, result: { image: { close } } } });
   expect(close).toHaveBeenCalledOnce();
-  const current = a.postMessage.mock.lastCall![0].id;
-  expect(current).not.toBe(id);
+  const current = a.postMessage.mock.lastCall![0];
+  expect(current.id).not.toBe(id);
+  expect(current.style.theme.layers.streets.filter).toEqual([
+    '==',
+    ['get', 'kind'],
+    'road',
+  ]);
   a.onmessage!({ data: { id, result: { image: { close } } } });
   expect(close).toHaveBeenCalledTimes(2);
-  a.onmessage!({ data: { id: current, result: { decodeMs: 5 } } });
-  expect((await third)?.decodeMs).toBe(5);
+  const image = { close: vi.fn() };
+  a.onmessage!({ data: { id: current.id, result: { image } } });
+  expect((await third)?.image).toBe(image);
+  expect(image.close).not.toHaveBeenCalled();
   pool.dispose();
 });
 
@@ -96,8 +119,12 @@ it('falls back on startup or runtime failure, and releases every pending request
   const create = vi.fn(() => {
     throw new Error('unavailable');
   });
-  const disabled = createMvtPool(2, create);
   const signal = new AbortController().signal;
+  const local = createMvtPool(0, create);
+  expect(await local.run(request, signal, () => 1)).toBeUndefined();
+  expect(create).not.toHaveBeenCalled();
+  local.dispose();
+  const disabled = createMvtPool(2, create);
   for (let i = 0; i < 2; i++)
     expect(await disabled.run(request, signal, () => 1)).toBeUndefined();
   expect(create).toHaveBeenCalledOnce();
