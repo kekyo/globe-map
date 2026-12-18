@@ -68,7 +68,43 @@ La première valeur dans la console est l'entrée de 900 m, la suivante est la h
 
 ## Charger l'altitude depuis les tuiles raster
 
-Pour traiter des altitudes sur une large zone, l'application interroge et récupère les tuiles nécessaires depuis le point de vue. L'exemple OSM sélectionne les tuiles recouvrant l'écran via `map.getSurfaceTileRequests(...)` et privilégie le chargement des sommets montagneux. Chaque tuile est un PNG au format Terrarium, où l'altitude est enregistrée dans les composantes RGB des pixels. Pour choisir les tuiles d'altitude en tenant compte de la plage d'altitude des données topographiques déjà enregistrées, utilisez `map.getTerrainTileRequests(...)`. [Affichage du relief de l'exemple OSM](../../examples/osm/mountain-terrain.ts) · [Données d'altitude utilisées (en japonais)](../../examples/osm/data/README_ja.md)
+Indiquez la zone couverte et la fonction de téléchargement dans `map.createTerrainProvider(...)`. À chaque déplacement de la caméra, la carte sélectionne les tuiles nécessaires et actualise le relief. L’[exemple OSM](../../examples/osm/mountain-terrain.ts) charge en priorité les environs du sommet choisi. Chaque pixel d’un PNG Terrarium contient une altitude. Voir les [données d’altitude en japonais](../../examples/osm/data/README_ja.md).
+
+Cet exemple charge les tuiles depuis `/terrain/` sur le même serveur. `z` désigne le niveau de zoom, `x` la colonne à partir de l’ouest et `y` la ligne à partir du nord. Donnez à `minimumMeters` et `maximumMeters` les limites des altitudes avant correction, y compris dans les zones encore à charger.
+
+```ts
+const terrain = map.createTerrainProvider({
+  sourceId: 'mountains',
+  tilingScheme: 'web-mercator',
+  tileSize: 256,
+  sampleLocation: 'cell-centers',
+  minZoom: 0,
+  maxZoom: 8,
+  bounds: { west: -180, east: 180, north: 85.05, south: -85.05 },
+  minimumMeters: -12000,
+  maximumMeters: 10000,
+  verticalReference: 'sphere',
+  encoding: 'terrarium',
+  load: async ({ z, x, y }, signal) => {
+    const response = await fetch(`/terrain/${z}/${x}/${y}.png`, { signal });
+    if (response.status === 204 || response.status === 404) return null;
+    if (!response.ok) throw new Error(`Elevation HTTP ${response.status}`);
+    return new Uint8Array(await response.arrayBuffer());
+  },
+});
+const stop = terrain.observeState().subscribe(() => {
+  const { loading, ready, noData, failed, error } = terrain.getState();
+  console.log({ loading, ready, noData, failed, error });
+});
+```
+
+Transmettez à `fetch` le `signal` reçu par `load` pour permettre l’annulation des requêtes devenues inutiles. Renvoyez `null` en l’absence de données et levez une exception en cas d’échec de la requête. `noData` inclut les tuiles dont aucun pixel n’est valide.
+
+Après une erreur réseau, `terrain.retry()` recharge la zone courante. La carte continue à utiliser les altitudes disponibles. Si la transmission d’un résultat a échoué, la carte reçoit à nouveau ce résultat. `terrain.getState().limited` vaut `true` lorsque les limites de mémoire ou du nombre de tuiles réduisent la couverture ou la résolution.
+
+`encoding` accepte aussi `terrain-rgb`, `gsi-png` et `gsi-txt`. Si la référence d’entrée `verticalReference` diffère de celle de la carte, indiquez le modèle de correction décrit plus bas, par exemple `correction: { model, toReference: 'sphere' }`. `toReference` désigne la référence de la carte. La carte corrige les altitudes avant de compléter les bords à partir des tuiles voisines.
+
+Appelez `stop()` pour arrêter les notifications et `terrain.release()` pour retirer le relief. Changer de relief ou fermer la carte arrête aussi les téléchargements. Pour choisir les tuiles vous-même, utilisez `map.getSurfaceTileRequests(...)` ou `map.getTerrainTileRequests(...)` pour tenir compte des altitudes du relief enregistré.
 
 `data.heightGrids` contient les fonctions `createPng` pour charger les PNG récupérés, `createTxt` et `createJson` pour lire les textes ou JSON d'altitude. Vous pouvez aligner les grilles sur une même référence ou interpoler les bordures entre les tuiles adjacentes avant de les transmettre à la carte via `registerTerrain`. Pour gérer les requêtes de téléchargement et les réessais au niveau de chaque tuile, conservez l'état d'acquisition avec `createAcquisition` et mettez à jour les tuiles nécessaires avec `map.updateTerrainAcquisition`. La communication réseau est gérée par l'application. [Grille publique](../../globe-map/src/height-grid-factory-types.ts)
 

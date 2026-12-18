@@ -86,6 +86,7 @@ struct GmState {
     uint32_t moving_head, moving_count, next_token;
     Subscription *subscriptions;
     int changes;
+    double picked_id[3];
 };
 
 static int flush(void *owner);
@@ -1281,6 +1282,17 @@ const uint32_t *gm_state_resolve(GmState *s, uint32_t bytes, uint32_t count) {
 }
 uint32_t gm_state_generation(GmState *s, uint32_t handle) {
     return handle < s->high && s->features[handle].type ? s->features[handle].generation : 0;
+}
+
+uint32_t gm_state_symbol_epoch(const GmState *s) { return s->generation; }
+const double *gm_state_symbol_id(GmState *s, uint32_t handle, uint32_t epoch) {
+    if (handle >= s->high) return NULL;
+    const Feature *f = s->features + handle;
+    if (!f->type || f->generation > epoch) return NULL;
+    s->picked_id[0] = f->number;
+    s->picked_id[1] = (double)(uintptr_t)f->id;
+    s->picked_id[2] = f->type == 1 ? -1.0 : (double)f->id_length;
+    return s->picked_id;
 }
 
 GmMotion *gm_state_motion(GmState *s, uint32_t bytes, uint32_t period) {

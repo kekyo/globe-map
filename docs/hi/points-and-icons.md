@@ -184,3 +184,16 @@ icons.setLineLabels([{
 `data.createLineLabelPath` द्वारा वापस ली गई पथ को अन्य भी वहीँ डेटा का उपयोग करने वाले व्यू में भी प्रदर्शित किया जा सकता है। `setLineLabels` उस लेयर के लेबल को एक साथ बदल देता है। इसे `icons.setLineLabels([])` द्वारा हटाया जा सकता है।
 
 ![दाईं ओर इशारा करता पीला तीर और रास्ते के साथ जापानी में लिखा “मार्ग” शब्द।](../../images/marker-and-label.png)
+
+## आइकन और लेबल चुनें
+
+`map.pickSymbol({ x, y })` को कैनवस के ऊपरी बाएँ कोने से CSS पिक्सेल में निर्देशांक दें। परिणाम आखिरी फ़्रेम में सबसे आगे दिखने वाला चिह्न या `undefined` होता है। `layerId` परत बताता है। `icon` के लिए `id` बिंदु की पहचान है। `line-label` के लिए यह लेबल की पहचान है, जिसे न देने पर छवि की पहचान ली जाती है। `sourceLayer` और `featureId` से मूल MVT फ़ीचर देखें।
+
+एक `group` की परतें अधिक `priority` से कम की ओर जगह लेती हैं। डिफ़ॉल्ट मान 0 है। बराबरी पर ऊपर की परत को प्राथमिकता मिलती है। किसी चिह्न को प्राथमिकता देने के लिए `preferredId` दें, सामान्य क्रम के लिए इसे छोड़ दें या एक-दूसरे पर दिखने देने के लिए `null` दें।
+
+```ts
+map.setSymbolLayout('cities', { group: 'names', priority: 10 });
+map.setSymbolLayout('towns', { group: 'names', preferredId: townId });
+map.setSymbolLayout('towns', { group: 'names' });
+map.setSymbolLayout('towns', null);
+```

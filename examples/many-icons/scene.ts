@@ -437,37 +437,11 @@ export const createScene = async (
     pointer = middle
       ? middle.lng.toFixed(5) + ', ' + middle.lat.toFixed(5)
       : 'Sky';
-    if (!middle || !config.visible) return undefined;
-    const area = [
-      middle,
-      ...[-16, 16]
-        .flatMap((dx) =>
-          [-16, 16].map((dy) => map.unproject({ x: x + dx, y: y + dy }))
-        )
-        .filter((p) => p !== null),
-    ];
-    const candidates = fleet.nearby(
-      Math.min(...area.map((p) => p.lng)),
-      Math.min(...area.map((p) => p.lat)),
-      Math.max(...area.map((p) => p.lng)),
-      Math.max(...area.map((p) => p.lat))
-    );
-    let best: number | undefined,
-      limit = 16 * 16;
-    for (let i = 0; i < candidates.length; i += 512) {
-      const states = points.getPointStates(candidates.slice(i, i + 512));
-      for (const state of states) {
-        if (!state) continue;
-        const p = map.project(state.current);
-        if (!p) continue;
-        const d = (p.x - x) ** 2 + (p.y - y) ** 2;
-        if (d < limit) {
-          limit = d;
-          best = Number(state.id);
-        }
-      }
-    }
-    return best;
+    if (!config.visible) return undefined;
+    const hit = map.pickSymbol({ x, y });
+    return hit?.layerId === 'vehicles' && typeof hit.id === 'number'
+      ? hit.id
+      : undefined;
   };
   const controls = attachPointerControls(map, canvas, {
     touch: { onTap: (point) => select(locate(point)) },

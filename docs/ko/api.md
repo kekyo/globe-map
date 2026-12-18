@@ -8,6 +8,13 @@
 
 | 원하는 것 | 호출할 API | 사용 방법 |
 | --- | --- | --- |
+| 지도를 열기 전에 배포 레이어 확인하기 | `readMvtMetadata` | [벡터 타일](./sources-and-layers.md) |
+| 현재 화면에 필요한 표고 타일 불러오기 | `map.createTerrainProvider` | [지형](./terrain-and-heights.md) |
+| GeoJSON 지물 가져오기 | `convertGeoJson`, `source.replaceGeometry` | [벡터](./vector-layers.md) |
+| 지물 필터링과 선 연결 | `setFeatureFilter`, `getDisplayedFeatureIds`, `getJoinedLines` | [벡터 타일](./sources-and-layers.md) |
+| 아이콘과 지명 선택하기 | `map.setSymbolLayout`, `map.pickSymbol` | [지점과 아이콘](./points-and-icons.md) |
+| 건물 높이와 강조색 바꾸기 | `setBuildingMode`, `getBuildingScale`, `setBuildingHighlight` | [벡터 타일](./sources-and-layers.md) |
+| 그리기 호출 횟수와 GPU 시간 측정하기 | `view.startGpuMeasurement`, `view.resources` | [렌더링](./rendering.md) |
 | 지도 타일을 겹쳐 출처를 표시합니다 | `data.addSource`, `map.addLayer`, `map.getAttributions` | [소스와 레이어](./sources-and-layers.md) |
 | 지점의 좌표나 속성을 업데이트하고 아이콘을 변경합니다 | 지점 소스의 `updateMany`, `observePoint`, 아이콘 레이어의 `setFeatureStyles` | [지점과 아이콘](./points-and-icons.md) |
 | 도로나 건물을 렌더링하고 클릭하여 속성을 읽습니다 | 벡터 소스의 `replaceFeatures`, 레이어의 `pickExtrusion`, 타일 지도의 `pickBuilding` | [자신이 준비한 지형지물](./vector-layers.md) · [배포 타일 내의 지형지물](./sources-and-layers.md#불러온-지형지물의-속성-확인하기) |

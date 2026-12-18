@@ -262,8 +262,12 @@ static int read_path(const GmVector *v, uint32_t part, Path *path) {
         if (!isfinite(in[0]) || !isfinite(in[1]) || isinf(in[2])) return 0;
         Position p;
         if (v->extent) {
+            // Clipping a buffered line at the tile boundary can yield a fractional
+            // ordinate. Ring topology and producer vertices still use integer inputs.
+            int cut = !ring && (i==0 || i+1==count) &&
+                (in[0]==0 || in[1]==0 || in[0]==v->extent || in[1]==v->extent);
             for (int j=0; j<2; j++)
-                if (in[j]<INT32_MIN || in[j]>INT32_MAX || trunc(in[j])!=in[j]) return 0;
+                if (in[j]<INT32_MIN || in[j]>INT32_MAX || (!cut && trunc(in[j])!=in[j])) return 0;
             p=(Position){(v->tile_x+in[0]/v->extent)*v->tile_span-180,
                 180-(v->tile_y+in[1]/v->extent)*v->tile_span};
         } else {

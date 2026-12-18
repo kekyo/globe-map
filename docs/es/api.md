@@ -8,6 +8,13 @@ Registre como «fuente» los orígenes de distribución de las teselas del mapa 
 
 | Tarea | API | Guía |
 | --- | --- | --- |
+| Consultar las capas antes de abrir el mapa | `readMvtMetadata` | [Teselas vectoriales](./sources-and-layers.md) |
+| Cargar teselas de elevación para la vista | `map.createTerrainProvider` | [Terreno](./terrain-and-heights.md) |
+| Importar objetos GeoJSON | `convertGeoJson`, `source.replaceGeometry` | [Vectores](./vector-layers.md) |
+| Filtrar objetos y unir líneas | `setFeatureFilter`, `getDisplayedFeatureIds`, `getJoinedLines` | [Teselas vectoriales](./sources-and-layers.md) |
+| Seleccionar iconos y etiquetas | `map.setSymbolLayout`, `map.pickSymbol` | [Puntos e iconos](./points-and-icons.md) |
+| Animar y resaltar edificios | `setBuildingMode`, `getBuildingScale`, `setBuildingHighlight` | [Teselas vectoriales](./sources-and-layers.md) |
+| Medir llamadas de dibujo y tiempo de GPU | `view.startGpuMeasurement`, `view.resources` | [Renderizado](./rendering.md) |
 | Superponer teselas de mapa y mostrar atribuciones | `data.addSource`, `map.addLayer`, `map.getAttributions` | [Fuentes y capas](./sources-and-layers.md) |
 | Actualizar las coordenadas y atributos de un punto y cambiar su icono | `updateMany` de la fuente de puntos, `observePoint`, y `setFeatureStyles` de la capa de iconos | [Puntos e iconos](./points-and-icons.md) |
 | Dibujar carreteras y edificios, y leer sus atributos al hacer clic | `replaceFeatures` de la fuente vectorial, `pickExtrusion` de la capa y `pickBuilding` del mapa de teselas | [Entidades geográficas proporcionadas por el usuario](./vector-layers.md) · [Entidades geográficas dentro de las teselas distribuidas](./sources-and-layers.md#consultar-los-atributos-de-las-entidades-cargadas) |

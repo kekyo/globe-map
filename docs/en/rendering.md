@@ -107,6 +107,52 @@ The benchmark skips the first 5 frames and records 30 frames. On a complete run,
 
 To measure the sources and camera interactions in your own app, use `createObservedGlobeData` from the same `globe-map/benchmark` module. Register the data, create a view with `createObservedView`, and call `setRecording(true)` on the result to receive measurements for each frame in a callback. Use `resources()` to check current memory use and rendering resources. To measure just the calculations for playback time and timeline marks, use `createObservedTimelineCalculation` and `createObservedTimelineMarksCalculation`. See the [benchmark API parameters and return values](../../globe-map/src/benchmark.ts).
 
+## Measure draw commands and GPU time
+
+Call `startGpuMeasurement()` on a view created with `createObservedView`. This example measures the initial rendering on a new canvas. Each view can record its own interval independently of `setRecording`.
+
+```ts
+import { createObservedGlobeData } from 'globe-map/benchmark';
+
+const surface = document.createElement('canvas');
+surface.style.cssText = 'display: block; width: 320px; height: 200px';
+canvas.after(surface);
+const dataset = await createObservedGlobeData();
+const view = dataset.createObservedView(surface, {
+  view: { lng: 0, lat: 0, z: 12000000, bearing: 0 },
+}, () => {}, () => {});
+try {
+  const interval = view.startGpuMeasurement();
+  await new Promise<void>((resolve) => {
+    const off = view.map.on('idle', () => {
+      off();
+      resolve();
+    });
+  });
+  const result = await interval.stop();
+  console.log(result.drawArrays, result.drawElements, result.submitMs);
+  console.log(result.peakTextureBytes, result.samples, result.status);
+} finally {
+  view.map.release();
+  dataset.release();
+}
+```
+
+`stop()` stops counting immediately. Wait for its result before starting another interval. The default wait limit is five seconds. Use `startGpuMeasurement(1000)` for one second.
+
+| Metric | How to read the result |
+| --- | --- |
+| Draw commands | `drawArrays` and `drawElements` count ordinary draws. `drawArraysInstanced` and `drawElementsInstanced` count instanced draws. |
+| CPU time | `submitMs` totals the milliseconds spent submitting these four types of draw calls. |
+| Programs | `programCreations` counts programs created during the interval. `programs` counts those still live at the end. |
+| Texture capacity | `textureBytesAtStart`, `textureBytes` and `peakTextureBytes` report initial, final and peak bytes. |
+
+Logical texture capacity uses the dimensions and formats of 2D RGBA8, RGBA32F, R32F and R32UI textures, including mipmaps and scene color. It excludes depth and rendering buffers. Physical GPU memory and WebAssembly memory are separate measures. `view.resources().gpu` reports current capacity and program count even outside an interval.
+
+`samples` lists frames in order. When a sample's `status` is `ready`, `ms` is elapsed GPU time in milliseconds, including gaps while waiting for commands. Otherwise `ms` is `null` and `status` explains why. Examples include `unsupported` for a missing [WebGL timer extension](https://registry.khronos.org/webgl/extensions/EXT_disjoint_timer_query_webgl2/), `disjoint` for a clock discontinuity and `timeout` when the wait expires. Avoid simultaneous elapsed-time queries on the same WebGL context.
+
+The interval's `result.status` is normally `complete`. Losing the context sets it to `context-lost` and closing the view sets it to `released`. Both cancel outstanding queries. You can start a new interval after restoration.
+
 ## How buildings and labels overlap
 
 By default, a building in the foreground hides the parts of place names and road names that overlap it. Text stays the same size on screen. MVT place names, road names, and point of interest (POI) symbols face the camera at the depth of their anchor points. Images placed along paths with `setLineLabels()` follow the depth of the path. Text embedded in a raster image appears on the ground with that image.

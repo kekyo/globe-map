@@ -80,6 +80,37 @@ buildings.setFeatureExtrusionScale('tower', 1.5);
 
 地物をすべて消すには `district.replaceFeatures([])` を呼びます。アイコン用の地点も同時に置き換える場合は、第2引数に地点の一覧を渡します。各地物の `pointIds` には対応する地点の ID を並べます。第2引数を省略すると現在の地点を引き継ぎます。地物の ID が重複するなど、入力に誤りがあれば更新前の地物と地点が残ります。
 
+## GeoJSON の地点と線と面をまとめて描く
+
+GeoJSON は地点や線、面の座標と属性を JSON で表す形式です。`convertGeoJson` に読み込み済みの形状、地物（`Feature`）、地物の一覧（`FeatureCollection`）のいずれかを渡すと、地図を作る前でも変換結果を確認できます。次の例では上の `district` に道路と停留所を登録します。停留所の表示には同じソースを参照する [アイコンレイヤー](./points-and-icons.md) を使います。
+
+```ts
+import { convertGeoJson } from 'globe-map';
+
+const controller = new AbortController();
+const result = await convertGeoJson({
+  type: 'Feature',
+  id: 'main',
+  properties: { name: 'Main Street' },
+  geometry: {
+    type: 'GeometryCollection',
+    geometries: [
+      { type: 'LineString', coordinates: [[-0.008, -0.002], [0.008, -0.002]] },
+      { type: 'Point', coordinates: [0, -0.002] },
+    ],
+  },
+}, controller.signal);
+district.replaceGeometry(result.data, result.points);
+```
+
+座標は経度、緯度の順に度で指定し、高さがあれば3番目にメートルで指定します。高さを省いた地点は地表に沿います。面の最初の頂点列は外周、残りは中庭などの穴です。各頂点列の末尾には先頭と同じ座標を置いてください。
+
+地物の ID は数値の `7` と文字列の `'7'` を区別します。ID がない地物には他と重ならない ID が付きます。`district.getFeature('main')` で元の属性、線や面、所属する地点の ID を取得できます。値が文字列、数値、真偽値、`null` の属性は地点にも付きます。
+
+形状をまとめた `GeometryCollection` の中や複数の点、線、面の中での位置は、0から数えた添字を外側から順に並べた `component` で分かります。線や面では `result.data.paths`、地点では `result.points` と同じ順に並ぶ `result.pointComponents` を参照します。上の例で停留所の `component` は `[1]` です。空の形状や `null` の件数は `result.ignored` に入ります。
+
+大きな入力の変換は `controller.abort()` で中止できます。変換中に入力を変更しないでください。変換を中止した場合や座標の誤り、ID の重複がある場合は、更新前の地物と地点が残ります。
+
 ## 地区や座標列をまとめて更新する
 
 地区ごとにデータを用意する場合は、グループ名と地物の一覧を組にして登録できます。上の例で用意した `features` を中心街として登録するには、次のように書きます。

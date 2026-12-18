@@ -1,0 +1,6 @@
+{
+  "tilejson": "3.0.0",
+  "tiles": ["./survey.mvt?z={z}&x={x}&y={y}"],
+  "maxzoom": 0,
+  "vector_layers": [{"id": "survey areas"}, {"id": "water"}, {"id": "contours"}]
+}

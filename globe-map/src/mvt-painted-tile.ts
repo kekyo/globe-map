@@ -10,6 +10,7 @@ import type { MvtCaption } from './mvt-cartography.ts';
 import type { MvtBuildingHit } from './mvt-types.ts';
 import type { mvtTheme } from './mvt-theme.ts';
 import { indexMvtBuildings, isMvtBuilding } from './mvt-buildings.ts';
+import { paintedMvtFootprints } from './mvt-footprint-selection.ts';
 import { storeMvtTileGeometry } from './mvt-geometry.ts';
 import { createLineLabelPaths } from './line-label-path.ts';
 import { createExtrusionMeshCache } from './extrusion-mesh.ts';
@@ -30,6 +31,7 @@ interface PaintedTile {
     x: number,
     y: number
   ) => MvtBuildingHit | undefined;
+  readonly footprints: ReadonlyMap<string, Uint32Array>;
   readonly buildings: ReturnType<Index>;
   readonly dispose: () => void;
 }
@@ -69,9 +71,12 @@ export const createMvtPaintCache = (
   const buildings = (
     data: MvtTileData,
     fallback: number,
-    heightMode: MvtFallbackHeightMode
+    heightMode: MvtFallbackHeightMode,
+    theme: ReturnType<typeof mvtTheme>,
+    zoom: number
   ) => {
-    const key = heightMode + fallback;
+    const rule = theme.source.layers[data.part.group]?.filter;
+    const key = JSON.stringify([heightMode, fallback, rule, rule ? zoom : 0]);
     let variants = indices.get(data);
     if (!variants) indices.set(data, (variants = new Map()));
     let entry = variants.get(key);
@@ -100,7 +105,9 @@ export const createMvtPaintCache = (
             releases.push(owner.dispose, registerBuildingPart(owner.data.part));
             return owner.data.part;
           },
-          heightMode
+          heightMode,
+          (properties) =>
+            theme.accepts(data.part.group, properties, 'polygon', zoom)
         );
         variants.set(key, (entry = { index, dispose, users: 0 }));
       } catch (error) {
@@ -177,10 +184,12 @@ export const createMvtPaintCache = (
       } else for (const [name, layer] of input) layers.set(name, layer);
       let image: ImageBitmap,
         captions: readonly MvtCaption[],
+        footprints: PaintedTile['footprints'],
         pick: PaintedTile['pick'];
       if (worker?.image && 'reader' in input) {
         image = worker.image;
         captions = worker.captions!;
+        footprints = worker.footprints!;
         painter.restoreMvtCaptions(captions, layers, tile, size, paths.create);
         pick = painter.createMvtWorkerPicker(
           worker,
@@ -205,6 +214,7 @@ export const createMvtPaintCache = (
         image = local.image;
         captions = local.captions;
         const painted = local.painted;
+        footprints = paintedMvtFootprints(painted);
         pick = (ctx, x, y) => painter.pickMvtFootprint(painted, ctx, x, y);
         releases.push(() => image.close());
       }
@@ -212,7 +222,7 @@ export const createMvtPaintCache = (
       const blocks: ReturnType<Index> = [];
       for (const [name, data] of layers) {
         if (mode === 'flat' || !isMvtBuilding(name)) continue;
-        const held = buildings(data, fallback, heightMode);
+        const held = buildings(data, fallback, heightMode, theme, tile.z);
         releases.push(held.dispose);
         blocks.push(...held.index(tile));
       }
@@ -221,6 +231,7 @@ export const createMvtPaintCache = (
         captions,
         layers,
         pick,
+        footprints,
         buildings: blocks,
         createLabels: painter.createMvtLabelDisplay,
         dispose,

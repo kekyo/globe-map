@@ -3,6 +3,7 @@
 // Under MIT
 // https://github.com/kekyo/globe-map
 
+import type { createGpuObservation } from './gpu-observation.ts';
 import { createLayerEngine } from './layer-engine';
 import type { FrameMeasurement, Meter, NativeSample } from './measurement';
 import type { CoordinateCore } from './core.ts';
@@ -16,6 +17,7 @@ import { defaultQuality, updateQuality } from './quality';
 import { createLighting, validateLighting } from './lighting';
 import { createStars, defaultStars, validateStars } from './stars';
 import type { GlobeData, GlobeEvents, GlobeMap, GlobeOptions } from './types';
+import { createTerrainController } from './terrain-provider.ts';
 import { validateVerticalReference } from './terrain.ts';
 import { releaseMethods, completeDisposal } from './disposal.ts';
 import { bindPointerInput } from './pointer-bindings.ts';
@@ -28,6 +30,8 @@ const validateLabelDepthMode = (value: import('./types.ts').LabelDepthMode) => {
 
 /** Frame hooks reserved for the benchmark driver. */
 export interface GlobeHooks {
+  /** Wrap this view’s context only for a dedicated observed view. */
+  readonly observeGpu?: typeof createGpuObservation;
   /** Opt-in recorder. */
   readonly meter: Meter;
   /** Runs before evaluation; may supply a deterministic simulation time for a diagnostic workload. */
@@ -80,8 +84,11 @@ export const createGlobeView = (
   const initialization: (() => void)[] = [releaseData];
   let disposeInitializedMap: (() => void) | undefined;
   try {
-    const gl = canvas.getContext('webgl2', { alpha: false, antialias });
-    if (!gl) throw new Error('WebGL2 is required to display the globe.');
+    const context = canvas.getContext('webgl2', { alpha: false, antialias });
+    if (!context) throw new Error('WebGL2 is required to display the globe.');
+    const gpu = hooks?.observeGpu?.(context);
+    if (gpu) initialization.push(gpu.dispose);
+    const gl = gpu?.context ?? context;
     // Reject unsupported scene attachments before acquiring stars or GL programs.
     requireSurfaceSampling(gl, getSceneSampleCount(gl));
     const stars = createStars(core, initialStars);
@@ -130,6 +137,7 @@ export const createGlobeView = (
       memoryGrowths: core.getMemoryGrowths(),
       memoryBytes: core.memory.buffer.byteLength,
     });
+    const terrainController = createTerrainController();
     let selectionDirty = true;
     let bufferDirty = true;
     const listeners = new Map<keyof GlobeEvents, Set<(value: never) => void>>();
@@ -231,6 +239,8 @@ export const createGlobeView = (
           // Source observers can change the camera or stack synchronously during
           // selection. Keep their invalidation and finish on the scheduled frame.
           selectionDirty = false;
+          terrainController.refresh();
+          if (disposed || contextLost || selectionDirty) return;
           engine.select(
             camera,
             gl.drawingBufferHeight / height,
@@ -261,15 +271,20 @@ export const createGlobeView = (
           revision !== engine.publication.revision()
         )
           return;
-        const light = engine.prepareShadows(
-          frameLighting,
-          quality.shadowQuality
-        );
-        target ??= createSceneTarget(gl);
-        target.begin();
-        renderer.render(light, stars.data(), !engine.terrainActive());
-        engine.render(light, quality, target, labelDepthMode);
-        target.present();
+        gpu?.begin(timestamp);
+        try {
+          const light = engine.prepareShadows(
+            frameLighting,
+            quality.shadowQuality
+          );
+          target ??= createSceneTarget(gl);
+          target.begin();
+          renderer.render(light, stars.data(), !engine.terrainActive());
+          engine.render(light, quality, target, labelDepthMode);
+          target.present();
+        } finally {
+          gpu?.end();
+        }
         const measurement = hooks?.meter.enabled
           ? hooks.meter.end(sample())
           : undefined;
@@ -306,6 +321,7 @@ export const createGlobeView = (
           !frame &&
           wakeup === undefined &&
           !selectionDirty &&
+          !terrainController.pending() &&
           !engine.pending()
         )
           emit('idle', renderedView);
@@ -352,6 +368,7 @@ export const createGlobeView = (
       (event) => {
         event.preventDefault();
         contextLost = true;
+        gpu?.lose();
         cancelWakeup();
         cancelAnimationFrame(frame);
         frame = 0;
@@ -375,6 +392,7 @@ export const createGlobeView = (
           // the new renderer uploads only images needed by the current view.
           renderer = createBackgroundRenderer(gl, stars, hooks?.meter);
           contextLost = false;
+          gpu?.restore();
           resize();
           emit('contextrestored', undefined);
         } catch (error) {
@@ -394,6 +412,8 @@ export const createGlobeView = (
       setCameraTracking: engine.setCameraTracking,
       addLayer: engine.addLayer,
       getMvtFeatures: engine.getMvtFeatures,
+      pickSymbol: engine.pickSymbol,
+      setSymbolLayout: engine.setSymbolLayout,
       getLayers: engine.getLayers,
       observeLayers: engine.observeLayers,
       getAttributions: engine.getAttributions,
@@ -417,14 +437,20 @@ export const createGlobeView = (
         return stars.observer.getSnapshot();
       },
       observeStars: () => stars.observer,
+      createTerrainProvider: (options) =>
+        terrainController.create(map, options, schedule),
       setTerrain: (terrain) =>
-        engine.setTerrain(data.groundData.terrain(terrain)),
+        terrainController.replace(() =>
+          engine.setTerrain(data.groundData.terrain(terrain))
+        ),
       setHeightScene: (scene) =>
-        engine.setHeightScene({
-          ...scene,
-          terrain: data.groundData.terrain(scene.terrain),
-          corrections: data.groundData.corrections(scene.corrections),
-        }),
+        terrainController.replace(() =>
+          engine.setHeightScene({
+            ...scene,
+            terrain: data.groundData.terrain(scene.terrain),
+            corrections: data.groundData.corrections(scene.corrections),
+          })
+        ),
       setHeightCorrections: (models) =>
         engine.setHeightCorrections(data.groundData.corrections(models)),
       getTerrainState: engine.getTerrainState,
@@ -617,6 +643,7 @@ export const createGlobeView = (
               if (!engine.isDisposed()) return;
               disposed = true;
               completeDisposal([
+                terrainController.dispose,
                 unbindPointerInput,
                 cancelWakeup,
                 () => cancelAnimationFrame(frame),
@@ -628,6 +655,7 @@ export const createGlobeView = (
                 stars.dispose,
                 () => renderer.dispose(),
                 () => target?.dispose(),
+                () => gpu?.dispose(),
                 releaseData,
               ]);
             },
@@ -686,6 +714,7 @@ export const createGlobeView = (
     return {
       map,
       core,
+      gpu,
       schedule,
       getPointStore: engine.getPointStore,
     };

@@ -81,6 +81,11 @@ export const createIconDisplay = (
     linked,
     setLineLabels: lineLabels.set,
     labelPlacements: lineLabels.placements,
+    symbolFrame: () => {
+      if (!output.frame || output.frame.indices.buffer !== core.memory.buffer)
+        output.frame = output.geometry.frame();
+      return output.frame;
+    },
     setMaskHalo: (color: IconStyle['color'] | null) => {
       if (
         color !== null &&
@@ -126,7 +131,11 @@ export const createIconDisplay = (
       );
       return output;
     },
-    render: (draw: DrawFrame, terrain: boolean): void => {
+    render: (
+      draw: DrawFrame,
+      terrain: boolean,
+      hidden: ReadonlySet<number> | undefined
+    ): void => {
       // All allocating preparations finish before any display borrows its frame.
       // The shared renderer uploads it once, then draws each layer's uniforms.
       const frame = (output.frame ??= output.geometry.frame());
@@ -152,19 +161,26 @@ export const createIconDisplay = (
             state.style,
             state.opacity,
             terrain,
-            halo
+            halo,
+            null,
+            hidden
           );
         }
       );
     },
-    renderLabels: (draw: DrawFrame, depthTest: boolean) => {
+    renderLabels: (
+      draw: DrawFrame,
+      depthTest: boolean,
+      hidden: ReadonlySet<object> | undefined
+    ) => {
       const state = appearance.state.observer.getSnapshot();
       lineLabels.render(
         draw,
         state.style.color,
         state.opacity,
         halo,
-        depthTest
+        depthTest,
+        hidden
       );
     },
     lose: (): void => {

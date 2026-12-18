@@ -37,8 +37,4 @@ it('travels straight until hitting a shared boundary and reflects only the affec
   skipped.sample(300, 'random');
   expect(skipped.lng).toEqual(fleet.lng);
   expect(skipped.lat).toEqual(fleet.lat);
-  for (const id of fleet.ids)
-    expect(
-      fleet.nearby(fleet.lng[id], fleet.lat[id], fleet.lng[id], fleet.lat[id])
-    ).toContain(id);
 });

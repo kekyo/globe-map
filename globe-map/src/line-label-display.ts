@@ -97,6 +97,9 @@ export const createLineLabelDisplay = (
   let placements: {
     path: LineLabel['path'];
     image: LineLabel['image'];
+    id: string | number;
+    start: number;
+    page: number;
     strip: ReturnType<typeof layoutLineLabel>;
   }[] = [];
   let gpu: ReturnType<typeof createGpu> | undefined;
@@ -119,6 +122,7 @@ export const createLineLabelDisplay = (
         images.validate(item.image);
         return {
           ...resolveLabelLayout(item, 'visible'),
+          id: item.id ?? item.image.id,
           path: item.path,
           image: item.image,
           width: item.width,
@@ -166,8 +170,16 @@ export const createLineLabelDisplay = (
       for (const label of labels) {
         const strip = layoutLineLabel(camera, label, focus);
         if (!strip.length) continue;
-        placements.push({ path: label.sourcePath, image: label.image, strip });
+
         const [page, x, y, width, height] = images.placement(label.image);
+        placements.push({
+          id: label.id!,
+          start: values.length / 5,
+          page,
+          path: label.sourcePath,
+          image: label.image,
+          strip,
+        });
         let batch = batches.at(-1);
         if (!batch || batch.page !== page) {
           batch = { page, start: values.length / 5, count: 0 };
@@ -196,7 +208,8 @@ export const createLineLabelDisplay = (
       tint: IconStyle['color'],
       opacity: number,
       halo: IconStyle['color'] | null,
-      terrain: boolean
+      terrain: boolean,
+      hidden: ReadonlySet<object> | undefined
     ) => {
       if (!batches.length) return;
       gpu ??= createGpu(gl, meter);
@@ -218,11 +231,23 @@ export const createLineLabelDisplay = (
       gl.disable(gl.CULL_FACE);
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      for (const batch of batches) {
-        images.bindPage(batch.page, gpu.texel);
-        gl.drawArrays(gl.TRIANGLES, batch.start, batch.count);
-        meter?.iconDraw();
-      }
+      if (hidden?.size) {
+        for (const item of placements)
+          if (!hidden.has(item)) {
+            images.bindPage(item.page, gpu.texel);
+            gl.drawArrays(
+              gl.TRIANGLES,
+              item.start,
+              (item.strip.length / 10 - 1) * 6
+            );
+            meter?.iconDraw();
+          }
+      } else
+        for (const batch of batches) {
+          images.bindPage(batch.page, gpu.texel);
+          gl.drawArrays(gl.TRIANGLES, batch.start, batch.count);
+          meter?.iconDraw();
+        }
       gl.bindVertexArray(null);
     },
     lose,

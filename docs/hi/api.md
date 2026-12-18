@@ -8,6 +8,13 @@
 
 | क्या करना है | कॉल करने वाले API | उपयोग करना |
 | --- | --- | --- |
+| मानचित्र खोलने से पहले परतें देखें | `readMvtMetadata` | [वेक्टर टाइलें](./sources-and-layers.md) |
+| मौजूदा दृश्य के लिए ऊँचाई की टाइलें लोड करें | `map.createTerrainProvider` | [भूभाग](./terrain-and-heights.md) |
+| GeoJSON फ़ीचर आयात करें | `convertGeoJson`, `source.replaceGeometry` | [वेक्टर](./vector-layers.md) |
+| फ़ीचर छाँटें और रेखाएँ जोड़ें | `setFeatureFilter`, `getDisplayedFeatureIds`, `getJoinedLines` | [वेक्टर टाइलें](./sources-and-layers.md) |
+| आइकन और लेबल चुनें | `map.setSymbolLayout`, `map.pickSymbol` | [बिंदु और आइकन](./points-and-icons.md) |
+| इमारतों की ऊँचाई और रंग बदलें | `setBuildingMode`, `getBuildingScale`, `setBuildingHighlight` | [वेक्टर टाइलें](./sources-and-layers.md) |
+| ड्रॉ कॉल और GPU समय मापें | `view.startGpuMeasurement`, `view.resources` | [रेंडरिंग](./rendering.md) |
 | नक्शे के टाइलों को ओवरले करके श्रेय प्रदर्शित करना | `data.addSource`, `map.addLayer`, `map.getAttributions` | [सोर्स और लेयर](./sources-and-layers.md) |
 | बिंदु के निर्देशांक या गुणों को अपडेट करें और आइकन बदलें | बिंदु सोर्स के `updateMany`, `observePoint`, और आइकन लेयर के `setFeatureStyles` | [बिंदु और आइकन](./points-and-icons.md) |
 | सड़कों या इमारतों को रेंडर करें और क्लिक करके गुण पढ़ें | वेक्टर सोर्स का `replaceFeatures`, लेयर का `pickExtrusion` और टाइल वाले नक्शे का `pickBuilding` | [अपने द्वारा तैयार किए गए भौगोलिक फ़ीचर](./vector-layers.md) · [वितरित टाइल के भीतर के भौगोलिक फ़ीचर](./sources-and-layers.md#लोड-किए-गए-फ़ीचर-के-गुण-देखें) |

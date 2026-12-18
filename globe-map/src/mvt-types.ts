@@ -5,6 +5,7 @@
 
 import type { IconLayer, IconLayerOptions } from './icon-types.ts';
 import type {
+  LngLat,
   ScreenPoint,
   RasterLayer,
   RasterLayerOptions,
@@ -28,6 +29,14 @@ export type MvtSourceOptions = SourceMetadata & {
    * Defaults to four when the browser reports at least eight logical processors, otherwise two. */
   readonly workerCount?: 0 | 1 | 2 | 3 | 4;
 } & (
+    | {
+        /** Validated settings to reuse without repeating discovery. */
+        readonly metadata: import('./mvt-metadata.ts').MvtMetadata;
+        readonly urlTemplate?: never;
+        readonly tileJsonUrl?: never;
+        readonly minZoom?: never;
+        readonly maxZoom?: never;
+      }
     | {
         /** Absolute or page-relative HTTP(S) URL containing {z}, {x} and {y}. */
         readonly urlTemplate: string;
@@ -124,12 +133,25 @@ export interface MvtLayerFilter {
 
 /** Drawing overrides for a physical layer, in tile pixels at the display's nominal zoom. */
 export interface MvtLayerStyle {
+  /** Replace default road grading. Matching lines draw above street level. */
+  readonly bridgeFilter?: readonly unknown[];
+  /** Matching lines draw below street level, dashed from z14. Takes precedence over bridgeFilter. */
+  readonly tunnelFilter?: readonly unknown[];
+  /** Select matching features after the physical layer filter. */
+  readonly filter?: readonly unknown[];
   /** Polygon interior as a six-digit RGB hex color. */
   readonly fillColor?: string;
   /** Stroke color for linear features. */
   readonly lineColor?: string;
   /** Total line width in tile pixels, including the edge of a cased road. */
-  readonly lineWidth?: number;
+  readonly lineWidth?:
+    | number
+    | readonly [
+        'interpolate',
+        readonly ['linear'],
+        readonly ['zoom'],
+        ...number[],
+      ];
   /** Point marker color. */
   readonly pointColor?: string;
   /** Radius of a point marker in pixels. */
@@ -151,6 +173,11 @@ export type MvtTheme =
       readonly base?: 'light' | 'dark';
       /** Land/background RGB color, including tiles without any features. */
       readonly background?: string;
+      /** Highlight one tile-local footprint with a six-digit RGB color. */
+      readonly buildingHighlight?: {
+        /** ID from pickBuilding. */ readonly footprintId: string;
+        /** Opaque #rrggbb. */ readonly color: string;
+      };
       /** Drawing overrides keyed by exact source layer name. */
       readonly layers?: Readonly<Record<string, MvtLayerStyle>>;
     };
@@ -198,8 +225,23 @@ export interface MvtLayer extends Omit<RasterLayer, 'type' | 'source'> {
   /** Picks a roof, wall or flat footprint in the last drawn view. @param point Canvas CSS pixels.
    * @returns The selected footprint and its source feature reference, or undefined when no building is hit. */
   readonly pickBuilding: (point: ScreenPoint) => MvtBuildingHit | undefined;
-  /** Sets building presentation. @param mode Extruded solids or flat footprints. */
-  readonly setBuildingMode: (mode: MvtBuildingMode) => void;
+  /** Sets building presentation. @param mode Extruded solids or flat footprints.
+   * @param interpolation Height transition on the map clock. Omission switches immediately.
+   * When raising a flat map, interpolation starts once the roof geometry is available.
+   * @param timestampMs Command time in milliseconds. Defaults to performance.now(). */
+  readonly setBuildingMode: (
+    mode: MvtBuildingMode,
+    interpolation?: import('./interpolation-types.ts').InterpolationOptions,
+    timestampMs?: number
+  ) => void;
+  /** @returns Evaluated height multiplier between ground (0) and full height (1). */
+  readonly getBuildingScale: () => number;
+  /** Highlight a single footprint without changing source attributes.
+   * @param footprintId ID returned by pickBuilding, or null to clear. @param color Six-digit RGB color. */
+  readonly setBuildingHighlight: (
+    footprintId: string | null,
+    color?: string
+  ) => void;
   /** Restyles this display, retaining its source and camera. @param theme Built-in name or theme data. */
   readonly setTheme: (theme: MvtTheme) => void;
   /** Replaces label layout settings. Omitted properties return to their defaults. @param layout Orientation and road placement. */
@@ -217,13 +259,42 @@ interface MvtLayerBinding {
   /** Exact layer name supplied by the producer. */
   readonly sourceLayer: string;
 }
+interface MvtSelectionOptions {
+  /** JSON expression evaluated independently for this display. */
+  readonly filter?: readonly unknown[];
+}
+interface MvtSelection {
+  /** Re-evaluates resident geometry. @param filter Expression, or null to include all features. */
+  readonly setFeatureFilter: (filter: readonly unknown[] | null) => void;
+  /** @returns Resident feature identities matching the current expression and geometry kind. */
+  readonly getDisplayedFeatureIds: () => readonly VectorId[];
+}
+/** A single unambiguous traversal, suitable for GlobeData.createLineLabelPath. */
+export interface MvtJoinedLine {
+  /** Geographic vertices with producer buffers removed. */
+  readonly vertices: readonly LngLat[];
+  /** Tile-local source identities in traversal order, for getMvtFeatures. */
+  readonly featureIds: readonly VectorId[];
+}
 /** Settings for drawing lines or polygons from a named MVT layer. */
 export type MvtVectorLayerOptions = Omit<VectorLayerOptions, 'source'> &
-  MvtLayerBinding;
+  MvtLayerBinding &
+  MvtSelectionOptions & {
+    /** Join lines with matching attributes at unique endpoints. Use [] to ignore attributes. */
+    readonly joinBy?: readonly string[];
+  };
 /** Settings for drawing point members using a registered icon image. */
 export type MvtIconLayerOptions = Omit<IconLayerOptions, 'source'> &
-  MvtLayerBinding;
+  MvtLayerBinding &
+  MvtSelectionOptions;
 /** Line or fill display of a named MVT layer. */
-export type MvtVectorLayer = Omit<VectorLayer, 'source'> & MvtLayerBinding;
+export type MvtVectorLayer = Omit<VectorLayer, 'source'> &
+  MvtLayerBinding &
+  MvtSelection & {
+    /** @returns The current immutable traversals, or an empty list without joinBy. */
+    readonly getJoinedLines: () => readonly MvtJoinedLine[];
+  };
 /** Icon display of a named MVT layer. */
-export type MvtIconLayer = Omit<IconLayer, 'source'> & MvtLayerBinding;
+export type MvtIconLayer = Omit<IconLayer, 'source'> &
+  MvtLayerBinding &
+  MvtSelection;

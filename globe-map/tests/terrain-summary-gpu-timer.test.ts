@@ -4,7 +4,7 @@
 // https://github.com/kekyo/globe-map
 
 import { expect, it } from 'vitest';
-import { createTerrainSummaryGpuTimer } from './terrain-summary-gpu-timer.ts';
+import { createGpuTimer } from '../src/gpu-timer.ts';
 
 const fixture = () => {
   const queries: { available: boolean; nanos: number; deleted: boolean }[] = [];
@@ -106,7 +106,7 @@ const fixture = () => {
 
 it('waits without blocking, records every submitted frame in order, and consumes each drain', async () => {
   const f = fixture(),
-    timer = createTerrainSummaryGpuTimer(f.gl, f.timing, 50);
+    timer = createGpuTimer(f.gl, f.timing, 50);
   timer.begin(10);
   timer.end();
   timer.begin(20);
@@ -130,7 +130,7 @@ it('waits without blocking, records every submitted frame in order, and consumes
 
 it('invalidates every outstanding query on disjoint without reading a duration', async () => {
   const f = fixture(),
-    timer = createTerrainSummaryGpuTimer(f.gl, f.timing, 50);
+    timer = createGpuTimer(f.gl, f.timing, 50);
   timer.begin(10);
   timer.end();
   timer.begin(20);
@@ -147,7 +147,7 @@ it('invalidates every outstanding query on disjoint without reading a duration',
 
 it('expires while RAF is stopped and releases all queries and the deadline', async () => {
   const f = fixture(),
-    timer = createTerrainSummaryGpuTimer(f.gl, f.timing, 50);
+    timer = createGpuTimer(f.gl, f.timing, 50);
   timer.begin(10);
   timer.end();
   const drained = timer.drain();
@@ -162,7 +162,7 @@ it('expires while RAF is stopped and releases all queries and the deadline', asy
 
 it('preserves completed results when another frame expires and separates the next action', async () => {
   const f = fixture(),
-    timer = createTerrainSummaryGpuTimer(f.gl, f.timing, 50);
+    timer = createGpuTimer(f.gl, f.timing, 50);
   timer.begin(10);
   timer.end();
   timer.begin(20);
@@ -187,7 +187,7 @@ it('preserves completed results when another frame expires and separates the nex
 
 it('handles a disjoint clock that appears while awaiting the next RAF', async () => {
   const f = fixture(),
-    timer = createTerrainSummaryGpuTimer(f.gl, f.timing, 50);
+    timer = createGpuTimer(f.gl, f.timing, 50);
   timer.begin(10);
   timer.end();
   const drained = timer.drain();
@@ -203,7 +203,7 @@ it('handles a disjoint clock that appears while awaiting the next RAF', async ()
 
 it('cancels an unfinished frame before beginning the next query and implicitly ends during drain', async () => {
   const f = fixture(),
-    timer = createTerrainSummaryGpuTimer(f.gl, f.timing, 50);
+    timer = createGpuTimer(f.gl, f.timing, 50);
   timer.begin(10);
   timer.begin(20);
   f.queries[1].available = true;
@@ -217,7 +217,7 @@ it('cancels an unfinished frame before beginning the next query and implicitly e
 
 it('dispose interrupts a pending drain, cancels ownership, and is idempotent', async () => {
   const f = fixture(),
-    timer = createTerrainSummaryGpuTimer(f.gl, f.timing, 50);
+    timer = createGpuTimer(f.gl, f.timing, 50);
   timer.begin(10);
   timer.end();
   const drained = timer.drain();
@@ -234,7 +234,7 @@ it('dispose interrupts a pending drain, cancels ownership, and is idempotent', a
 
 it('dispose ends an active query and leaves its cancellation available for drain', async () => {
   const f = fixture(),
-    timer = createTerrainSummaryGpuTimer(f.gl, f.timing, 50);
+    timer = createGpuTimer(f.gl, f.timing, 50);
   timer.begin(10);
   timer.dispose();
   expect(await timer.drain()).toEqual([
@@ -247,7 +247,7 @@ it('dispose ends an active query and leaves its cancellation available for drain
 it('reports unsupported extension and allocation rejection explicitly', async () => {
   const f = fixture();
   f.state.supported = false;
-  const unsupported = createTerrainSummaryGpuTimer(f.gl, f.timing, 50);
+  const unsupported = createGpuTimer(f.gl, f.timing, 50);
   unsupported.begin(10);
   unsupported.end();
   expect(unsupported.supported).toBe(false);
@@ -256,7 +256,7 @@ it('reports unsupported extension and allocation rejection explicitly', async ()
   ]);
   f.state.supported = true;
   f.state.refuse = true;
-  const refused = createTerrainSummaryGpuTimer(f.gl, f.timing, 50);
+  const refused = createGpuTimer(f.gl, f.timing, 50);
   refused.begin(20);
   refused.end();
   expect(refused.supported).toBe(true);
@@ -278,7 +278,7 @@ it.each([
   'raf',
 ])('reports %s exceptions and releases every owned query', async (method) => {
   const f = fixture(),
-    timer = createTerrainSummaryGpuTimer(f.gl, f.timing, 50);
+    timer = createGpuTimer(f.gl, f.timing, 50);
   timer.begin(10);
   timer.end();
   if (method === 'allocate' || method === 'begin') {
@@ -307,7 +307,7 @@ it.each([
 
 it('retries a one-shot deletion error while releasing the remaining queries', async () => {
   const f = fixture(),
-    timer = createTerrainSummaryGpuTimer(f.gl, f.timing, 50);
+    timer = createGpuTimer(f.gl, f.timing, 50);
   timer.begin(10);
   timer.end();
   timer.begin(20);
@@ -328,7 +328,7 @@ it('retries a one-shot deletion error while releasing the remaining queries', as
 
 it('retains handles if deletion itself remains broken and retries them on dispose', async () => {
   const f = fixture(),
-    timer = createTerrainSummaryGpuTimer(f.gl, f.timing, 50);
+    timer = createGpuTimer(f.gl, f.timing, 50);
   timer.begin(10);
   timer.end();
   timer.begin(20);
@@ -355,7 +355,7 @@ it.each([-1, Infinity, NaN])(
   'rejects an invalid duration %s instead of claiming zero',
   async (nanos) => {
     const f = fixture(),
-      timer = createTerrainSummaryGpuTimer(f.gl, f.timing, 50);
+      timer = createGpuTimer(f.gl, f.timing, 50);
     timer.begin(10);
     timer.end();
     f.queries[0].available = true;
@@ -373,7 +373,7 @@ it.each([-1, Infinity, NaN])(
 
 it('rejects overlapping drains and input without disturbing the original drain', async () => {
   const f = fixture(),
-    timer = createTerrainSummaryGpuTimer(f.gl, f.timing, 50);
+    timer = createGpuTimer(f.gl, f.timing, 50);
   timer.begin(10);
   timer.end();
   const drained = timer.drain();
@@ -390,9 +390,18 @@ it.each([0, -1, Infinity, NaN])(
   'rejects an invalid timeout %s before allocating',
   (timeout) => {
     const f = fixture();
-    expect(() => createTerrainSummaryGpuTimer(f.gl, f.timing, timeout)).toThrow(
-      'timeout'
-    );
+    expect(() => createGpuTimer(f.gl, f.timing, timeout)).toThrow('timeout');
     expect(f.queries).toHaveLength(0);
   }
 );
+
+it('does not report an unavailable query result as zero milliseconds', async () => {
+  const f = fixture(),
+    timer = createGpuTimer(f.gl, f.timing, 50);
+  timer.begin(1);
+  timer.end();
+  f.queries[0].available = true;
+  f.queries[0].nanos = null as unknown as number;
+  expect(await timer.drain()).toMatchObject([{ ms: null, status: 'error' }]);
+  expect(f.queries[0].deleted).toBe(true);
+});

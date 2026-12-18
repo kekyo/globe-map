@@ -108,6 +108,10 @@ it('renders mountains and negative valleys with shared image depth, icon occlusi
       expect(result.initial.mountain).toEqual([0, 32, 64, 255]);
       expect(result.initial.valley[0]).toBeGreaterThanOrEqual(127);
       for (const samples of result.points) {
+        expect(samples.below.symbolAtAnchor, samples.mode).toBeNull();
+        expect(samples.buried.symbolAtAnchor, samples.mode).toBeNull();
+        expect(samples.above.symbolAtAnchor, samples.mode).toBe('point');
+        expect(samples.negative.symbolAtAnchor, samples.mode).toBe('point');
         expect(samples.below.redPixels, samples.mode).toBe(0);
         expect(samples.buried.redPixels, samples.mode).toBe(0);
         expect(samples.above.redPixels, samples.mode).toBeGreaterThan(100);

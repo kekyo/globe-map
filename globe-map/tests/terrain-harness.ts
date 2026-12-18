@@ -128,7 +128,12 @@ const capture = () => {
     }
     shadeStripeSpread = Math.max(shadeStripeSpread, maximum - minimum);
   }
+  const marker = points?.getPoint('point');
   return {
+    symbolAtAnchor: marker
+      ? (map.pickSymbol({ x: screenX(marker.lng, marker.z ?? 0), y: 200 })
+          ?.id ?? null)
+      : null,
     mountain: pixel(screenX(-0.024, 6000), 200),
     valley: pixel(screenX(0.024, -1500), 200),
     flat: pixel(300, 40),

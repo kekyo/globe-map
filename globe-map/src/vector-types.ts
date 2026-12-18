@@ -97,7 +97,7 @@ export interface VectorData {
   readonly paths: readonly VectorPath[];
   /** Packed x, y and optional ellipsoid height in metres. NaN marks absent height. */
   readonly coordinates: Float64Array;
-  /** Omit for longitude/latitude in degrees. Projected positions use signed 32-bit integers. */
+  /** Omit for longitude/latitude in degrees. Projected positions use signed 32-bit integers except for line endpoints clipped at tile edges. */
   readonly space?: VectorTileSpace;
   /** Draw only inside the specified XYZ tile. Buffered coordinates remain available through getFeature. */
   readonly clipToTile?: boolean;

@@ -160,6 +160,7 @@ it.each(['scalar', 'simd'])(
     const draw=action=>new Promise(resolve=>{const off=map.on('render',()=>{off();resolve(h.sample(coordinates));});action();});
     const background=await draw(()=>map.setView(map.getView()));
     const surface=await draw(()=>source.add([{id:1,lng:80,lat:0,z:0}]));
+    const picked=coordinates.map(([x,y])=>map.pickSymbol({x:x+.5,y:y+.5})?.id===1);
     const billboard=await draw(()=>layer.setStyle({mode:'billboard'}));
     const radius=6378137,distance=radius+12000000,focal=300/Math.tan(Math.PI/8),angle=80*Math.PI/180;
     const ux=Math.cos(angle),uy=Math.sin(angle);
@@ -186,7 +187,8 @@ it.each(['scalar', 'simd'])(
     // ray intersections straddle the elevated scene's actual 0.1 m near plane.
     const crossing=await new Promise(resolve=>{const off=clippingMap.on('render',()=>{off();resolve(h.sample([[100,300],[700,300]]));});clippingSource.add([{id:1,lng:1,lat:0,z:(radius+1000)*Math.cos(Math.PI/180)-0.1-radius}]);});
     const crossingDepths=[100,700].map(x=>0.1/(Math.cos(Math.PI/180)-(x+0.5-400)/(300/Math.tan(70*Math.PI/180))*Math.sin(Math.PI/180)));
-    return{surface,billboard,background,expected,near,billboardNear,crossing,crossingDepths,error:h.canvas.getContext('webgl2').getError()};
+    const clippedHits=[100,700].map(x=>clippingMap.pickSymbol({x:x+.5,y:300.5})?.id??null);
+    return{surface,billboard,background,expected,picked,near,billboardNear,crossing,crossingDepths,clippedHits,error:h.canvas.getContext('webgl2').getError()};
   }`);
     await call('browser_take_screenshot', {
       filename: `artifacts/step18-icon-clip-${wasm}.png`,
@@ -204,6 +206,8 @@ it.each(['scalar', 'simd'])(
         (pixel: number[]) => pixel[0] === 255 && pixel[1] === 0
       )
     ).toEqual(result.expected);
+    expect(result.picked).toEqual(result.expected);
+    expect(result.clippedHits).toEqual([null, 1]);
     expect(result.billboard).toEqual(result.background);
     expect(result.near[0]).toEqual([255, 0, 0, 255]);
     expect(result.near[1]).toEqual([255, 0, 0, 255]);

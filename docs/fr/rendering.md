@@ -107,6 +107,52 @@ Enregistre 30 frames en excluant les 5 premiers. Une fois terminé, `true` et `3
 
 Si vous souhaitez mesurer les sources ou les opérations de caméra utilisées dans une application, utilisez `createObservedGlobeData` du même `globe-map/benchmark`. En enregistrant les données et en créant une vue avec `createObservedView`, puis en lançant l'enregistrement avec `setRecording(true)` sur la valeur de retour, vous recevrez les valeurs de mesure pour chaque image via un appel de rappel. Avec `resources()`, vous pouvez vérifier la mémoire et les ressources de rendu à ce moment précis. Si vous ne souhaitez mesurer que le calcul du temps de lecture ou des graduations, utilisez `createObservedTimelineCalculation` et `createObservedTimelineMarksCalculation`. [Arguments et valeurs de retour de l'API de mesure](../../globe-map/src/benchmark.ts)
 
+## Mesurer les commandes de dessin et le temps GPU
+
+Appelez `startGpuMeasurement()` sur une vue créée avec `createObservedView`. Cet exemple mesure le premier rendu sur un nouveau canevas. Chaque vue dispose de sa propre mesure, indépendante de `setRecording`.
+
+```ts
+import { createObservedGlobeData } from 'globe-map/benchmark';
+
+const surface = document.createElement('canvas');
+surface.style.cssText = 'display: block; width: 320px; height: 200px';
+canvas.after(surface);
+const dataset = await createObservedGlobeData();
+const view = dataset.createObservedView(surface, {
+  view: { lng: 0, lat: 0, z: 12000000, bearing: 0 },
+}, () => {}, () => {});
+try {
+  const interval = view.startGpuMeasurement();
+  await new Promise<void>((resolve) => {
+    const off = view.map.on('idle', () => {
+      off();
+      resolve();
+    });
+  });
+  const result = await interval.stop();
+  console.log(result.drawArrays, result.drawElements, result.submitMs);
+  console.log(result.peakTextureBytes, result.samples, result.status);
+} finally {
+  view.map.release();
+  dataset.release();
+}
+```
+
+`stop()` arrête immédiatement le comptage. Attendez le résultat avant de lancer la mesure suivante. Le délai maximal par défaut est de cinq secondes. `startGpuMeasurement(1000)` le ramène à une seconde.
+
+| Mesure | Interprétation |
+| --- | --- |
+| Commandes de dessin | `drawArrays` et `drawElements` comptent les commandes ordinaires. `drawArraysInstanced` et `drawElementsInstanced` comptent les commandes qui dessinent plusieurs instances. |
+| Temps CPU | `submitMs` donne le temps total en millisecondes consacré à l’envoi de ces quatre types de commandes. |
+| Programmes | `programCreations` compte les programmes créés pendant la mesure et `programs` ceux qui restent à la fin. |
+| Capacité des textures | `textureBytesAtStart`, `textureBytes` et `peakTextureBytes` donnent les valeurs initiale, finale et maximale en octets. |
+
+La capacité logique se calcule à partir des dimensions et du format des textures 2D RGBA8, RGBA32F, R32F et R32UI. Elle inclut les images de résolution réduite et l’image couleur de la scène. Elle exclut la profondeur et les tampons de rendu. La mémoire physique du GPU et la mémoire WebAssembly se mesurent séparément. `view.resources().gpu` donne la capacité et le nombre de programmes actuels même en dehors d’une mesure.
+
+`samples` répertorie les images dans l’ordre. Si `status` vaut `ready`, `ms` indique le temps écoulé sur le GPU en millisecondes, attentes entre commandes comprises. Sinon, `ms` vaut `null` et `status` en indique la raison. Par exemple, `unsupported` signale que l’[extension de chronométrage WebGL](https://registry.khronos.org/webgl/extensions/EXT_disjoint_timer_query_webgl2/) est indisponible, `disjoint` une discontinuité de l’horloge et `timeout` un dépassement du délai. Évitez de lancer d’autres mesures de temps simultanées sur le même contexte WebGL.
+
+`result.status` vaut normalement `complete`. Il passe à `context-lost` en cas de perte du contexte ou à `released` si vous fermez la vue. Les deux opérations annulent les requêtes en attente. Une fois le contexte rétabli, vous pouvez lancer une nouvelle mesure.
+
 ## Relations d'occlusion entre les bâtiments et les étiquettes
 
 Par défaut, si un bâtiment se trouve en premier plan, la partie des noms de lieux et de routes qui chevauche le bâtiment est masquée. La taille du texte est constante sur l'écran. Les noms de lieux et de routes au format MVT ainsi que les symboles des POI sont orientés vers la caméra selon la profondeur du point où ils ont été placés. Les images alignées le long d'un tracé via `setLineLabels()` suivent la profondeur le long du tracé. Les textes contenus dans les images raster sont rendus directement sur la surface terrestre avec l'image.

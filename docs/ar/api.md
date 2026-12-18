@@ -8,6 +8,13 @@
 
 | ما تريد فعله | واجهة برمجة التطبيقات التي يتم استدعاؤها | طريقة الاستخدام |
 | --- | --- | --- |
+| معرفة الطبقات قبل فتح الخريطة | `readMvtMetadata` | [البلاطات المتجهة](./sources-and-layers.md) |
+| تحميل بلاطات الارتفاع للعرض الحالي | `map.createTerrainProvider` | [التضاريس](./terrain-and-heights.md) |
+| استيراد معالم GeoJSON | `convertGeoJson`, `source.replaceGeometry` | [المتجهات](./vector-layers.md) |
+| تصفية المعالم ووصل الخطوط | `setFeatureFilter`, `getDisplayedFeatureIds`, `getJoinedLines` | [البلاطات المتجهة](./sources-and-layers.md) |
+| اختيار الأيقونات والتسميات | `map.setSymbolLayout`, `map.pickSymbol` | [النقاط والأيقونات](./points-and-icons.md) |
+| تغيير ارتفاع المباني وتمييزها | `setBuildingMode`, `getBuildingScale`, `setBuildingHighlight` | [البلاطات المتجهة](./sources-and-layers.md) |
+| قياس عدد أوامر الرسم ووقت معالجة الرسومات | `view.startGpuMeasurement`, `view.resources` | [الرسم](./rendering.md) |
 | إظهار الإسناد عن طريق تراكب بلاطات الخريطة | `data.addSource`, `map.addLayer`, `map.getAttributions` | [المصدر والطبقة](./sources-and-layers.md) |
 | تحديث إحداثيات وخصائص النقطة وتغيير الأيقونة | استخدام `updateMany` و `observePoint` لمصدر النقاط، و `setFeatureStyles` لطبقة الأيقونات | [النقاط والأيقونات](./points-and-icons.md) |
 | رسم الطرق والمباني وقراءة الخصائص عند النقر | `replaceFeatures` للمصدر المتجهي و`pickExtrusion` للطبقة و`pickBuilding` لخريطة البلاطات | [المعالم الجغرافية التي تم تجهيزها ذاتيًا](./vector-layers.md) · [المعالم الجغرافية داخل بلاطات التوزيع](./sources-and-layers.md#فحص-خصائص-المعالم-المحمّلة) |

@@ -229,3 +229,51 @@ if (hit) {
   console.log(hit.footprintId, feature?.properties, feature?.originalId);
 }
 ```
+
+## 查看和筛选矢量瓦片
+
+`readMvtMetadata` 只读取 TileJSON，无需下载地图瓦片。切换服务时，用 `controller.abort()` 取消上一次请求。缺少 `metadata.layers` 表示服务未提供图层列表，空列表表示没有可用图层。每个缩放范围都是服务与图层所支持范围的交集。将 `metadata` 传给数据源即可复用配置。
+
+```ts
+import { readMvtMetadata } from 'globe-map';
+
+const controller = new AbortController();
+const metadata = await readMvtMetadata(tileJsonUrl, controller.signal);
+for (const [name, range] of metadata.layers ?? []) {
+  console.log(name, range.minZoom, range.maxZoom);
+}
+const source = data.addSource({ id: 'streets', type: 'mvt-xyz', metadata });
+```
+
+单独绘制铁路时，应在底图中排除相同要素。示例中的线宽从缩放级别 10 的 2 像素线性增加到级别 14 的 6 像素，超出范围后保持端点值。桥梁绘制在道路上方，隧道绘制在下方，从级别 14 开始用虚线表示。
+
+```ts
+const rail = ['in', ['get', 'class'], ['literal', ['rail', 'transit']]];
+basemap.setTheme({ layers: { transportation: {
+  filter: ['!', rail],
+  lineWidth: ['interpolate', ['linear'], ['zoom'], 10, 2, 14, 6],
+  bridgeFilter: ['==', ['get', 'brunnel'], 'bridge'],
+  tunnelFilter: ['==', ['get', 'brunnel'], 'tunnel'],
+} } });
+const trains = map.addLayer({
+  id: 'railways', type: 'line', source: osm, sourceLayer: 'transportation',
+  filter: rail, joinBy: ['name', 'class'],
+  paint: { lines: 'lines', color: '#606060', width: 2, dash: [4, 2] },
+});
+```
+
+在 `line`、`fill` 或 `icons` 图层上调用 `setFeatureFilter` 可重新筛选已加载的要素。传入 `null` 可清除筛选。表达式无效时保留原有结果。`getDisplayedFeatureIds()` 返回符合条件和几何类型的 ID。通过 `getMvtFeatures` 仍可查看原始要素。
+
+属性缺失时 `get` 返回 `null`。`coalesce` 选取首个非 `null` 值。`geometry-type` 返回 `point`、`line` 或 `polygon`。`zoom` 返回显示级别。比较时保留原类型。用 `in` 和 `literal` 数组判断成员关系，用 `all` 表示全部满足，`any` 表示至少满足一项，`!` 表示取反。 (`==`, `!=`, `>`, `>=`, `<`, `<=`)
+
+`joinBy` 连接属性相同且连接方向唯一的端点，使虚线间距连续。`getJoinedLines()` 的每条路径包含按顺序排列的 `featureIds` 和地理坐标 `vertices`。将坐标传给 `data.createLineLabelPath`，调用 `setLineLabels` 后即可释放自己的引用。图层会保留所需的引用。 [MVT](../../globe-map/tests/mvt-inspector.html)
+
+## 建筑高度与高亮显示
+
+反向切换时从当前显示的高度开始。`getBuildingScale()` 从平面时的 0 变到完整高度的 1。将 `pickBuilding` 返回的 `footprintId` 传给 `setBuildingHighlight` 即可仅在当前视图高亮所选轮廓。传入 `null` 可清除高亮。
+
+```ts
+basemap.setBuildingMode('flat', { mode: 'feedback', durationMs: 500 });
+const building = basemap.pickBuilding(point);
+if (building) basemap.setBuildingHighlight(building.footprintId, '#ff9900');
+```

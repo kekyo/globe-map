@@ -198,6 +198,9 @@ it('draws a complete MVT basemap and restyles or filters the same source in plac
     .map((c) => c.slice(0, 3));
   map.setView(oldView);
   await idle();
+  base.setTheme({...theme,layers:{'survey areas':{...theme.layers['survey areas'],filter:['!=',['geometry-type'],'polygon']}}});
+  await idle();
+  const withoutPolygons=pixel(-25,5);
   base.setFilter({ exclude: ['survey areas'] });
   await idle();
   const filtered = pixel(-25, 5),
@@ -223,6 +226,7 @@ it('draws a complete MVT basemap and restyles or filters the same source in plac
   source.release();
   return {
     first,
+    withoutPolygons,
     close,
     magenta,
     original,
@@ -238,6 +242,7 @@ it('draws a complete MVT basemap and restyles or filters the same source in plac
   expect(data).toMatchObject({
     original: [9, 10, 11],
     filtered: [17, 34, 51],
+    withoutPolygons: [17, 34, 51],
     remaining: 1,
     over: [204, 0, 204],
     layers: [
@@ -486,6 +491,71 @@ it('publishes inspected features at completion and honors TileJSON inventory and
   expect(result.completed).not.toContain(0);
 });
 
+it.each([
+  { mode: 'extruded', height: 80, workers: 1 },
+  { mode: 'flat', height: 80, workers: 0 },
+  { mode: 'extruded', height: 0, workers: 1 },
+])(
+  'highlights only the chosen $mode footprint on the next frame with $height m fallback',
+  async ({ mode, height, workers }) => {
+    const evaluate = await openMvtBrowser();
+    const bytes = Array.from(stationTile(2048, 2048));
+    const result = await evaluate(`async () => {
+    const ll=(x,y)=>({lng:(8192+x/4096)/16384*360-180,lat:Math.atan(Math.sinh(Math.PI*(1-2*(8192+y/4096)/16384)))*180/Math.PI});
+    const map=await harness.mount({view:{...ll(2048,2048),z:1100,bearing:0,pitch:0},lighting:{mode:'none'}});
+    const original=window.fetch.bind(window);
+    window.fetch=async (url,init)=>String(url).includes('/concourse/')
+      ? new Response(String(url).endsWith('/14/8192/8192')?Uint8Array.from(${JSON.stringify(bytes)}):new Uint8Array())
+      : await original(url,init);
+    const source=map.data.addSource({id:'station',type:'mvt-xyz',workerCount:${workers},urlTemplate:'/concourse/{z}/{x}/{y}',maxZoom:14});
+    const ready=new Promise(done=>{const off=map.on('idle',()=>{off();done();});});
+    const theme={background:'#101010',layers:{buildings:{fillColor:'#ff0000'}}};
+    const layer=map.addLayer({id:'map',source,type:'mvt',buildingMode:'${mode}',fallbackHeightMeters:${height},
+      filter:{include:['buildings']},tileFadeDurationMs:0,theme});
+    await ready;
+    const points=[[2048,2048],[2288,2268],[2048,2118]].map(([x,y])=>map.project(ll(x,y)));
+    const [a,b]=points.map(p=>layer.pickBuilding(p)?.footprintId);
+    let loads=0,jobs=0;
+    const unsubscribe=source.observeState().subscribe(()=>{if(source.getState().loading)loads++;});
+    const send=Worker.prototype.postMessage;
+    Worker.prototype.postMessage=function(...args){jobs++;return send.apply(this,args);};
+    const frame=action=>new Promise(done=>{
+      const off=map.on('render',()=>{
+        off();
+        const colors=harness.sample(points.map(p=>[p.x,p.y])).map(([r,g,b])=>
+          g>120&&g>r*2?'green':b>120&&b>r*2?'blue':r>120?'red':'ground');
+        done(colors);
+      });
+      action();
+    });
+    try {
+      const frames=[];
+      frames.push(await frame(()=>layer.setBuildingHighlight(a,'#00ff00')));
+      frames.push(await frame(()=>layer.setBuildingHighlight(b,'#00ff00')));
+      frames.push(await frame(()=>layer.setBuildingHighlight(b,'#0000ff')));
+      frames.push(await frame(()=>{
+        layer.setBuildingHighlight(a,'#00ff00');
+        layer.setBuildingHighlight(null);
+      }));
+      frames.push(await frame(()=>layer.setTheme({...theme,buildingHighlight:{footprintId:a,color:'#0000ff'}})));
+      frames.push(await frame(()=>layer.setTheme(theme)));
+      return {frames,loads,jobs,error:document.querySelector('canvas').getContext('webgl2').getError()};
+    } finally {Worker.prototype.postMessage=send;unsubscribe();}
+  }`);
+    expect(result.frames).toEqual([
+      ['green', 'red', 'ground'],
+      ['red', 'green', 'ground'],
+      ['red', 'blue', 'ground'],
+      ['red', 'red', 'ground'],
+      ['blue', 'red', 'ground'],
+      ['red', 'red', 'ground'],
+    ]);
+    expect(result.loads).toBe(0);
+    expect(result.jobs).toBe(0);
+    expect(result.error).toBe(0);
+  }
+);
+
 it('draws measured roofs and walls above their footprints and applies a fallback only to unmeasured buildings', async () => {
   const evaluate = await openMvtBrowser();
   const result = await evaluate(`async () => {
@@ -534,13 +604,23 @@ it('draws measured roofs and walls above their footprints and applies a fallback
       const p=map.project(ll(x,2048));return [p.x,p.y];
     })).map(([r,g,b])=>r>90 && r>3*g && r>3*b);
     const flatHit=layer.pickBuilding(center), outside=layer.pickBuilding(map.project(ll(1300,2048)));
-    layer.setState({opacity:0});const transparent=layer.pickBuilding(center);layer.setState({opacity:1});
-    layer.setBuildingMode('extruded');await idle();const restored=sample();
+    layer.setState({opacity:0});const transparent=layer.pickBuilding(center);layer.setState({opacity:1});await idle();
+    const color=()=>harness.sample([[center.x,center.y]])[0].slice(0,3);
+    const selection=new Set();
+    const stop=map.on('render',()=>selection.add(layer.pickBuilding(center)?.footprintId));
+    layer.setBuildingHighlight(flatHit.footprintId,'#00ff00');await idle();const green=color();
+    layer.setBuildingMode('extruded');await idle();const raised=color();
+    layer.setBuildingHighlight(null);await idle();const restored=sample();stop();
     const [id]=source.getFeatureIds('buildings',0,1);const properties=source.getFeature('buildings',id).properties;
     layer.setFilter({exclude:['building','buildings']});await idle();const excluded=sample();
     let invalid=false;try{map.addLayer({...options,id:'bad',fallbackHeightMeters:-1});}catch{invalid=true;}
-    return {hits,detail,flatHit,outside,transparent,standard,withFallback,flat,footprints,restored,properties,excluded,invalid,reads,translucentPasses,opaquePasses};
+    return {selection:[...selection],green,raised,hits,detail,flatHit,outside,transparent,standard,withFallback,flat,footprints,restored,properties,excluded,invalid,reads,translucentPasses,opaquePasses};
   }`);
+  expect(result.selection).toEqual([result.flatHit.footprintId]);
+  for (const [r, g, b] of [result.green, result.raised]) {
+    expect(g).toBeGreaterThan(90);
+    expect(r + b).toBeLessThan(g);
+  }
   expect(result.standard[0]).toBeGreaterThan(20);
   expect(result.opaquePasses.visible).toBeGreaterThan(0);
   expect(result.opaquePasses.depth).toBe(0);
@@ -1641,9 +1721,15 @@ it('keeps a subpixel building visible and pickable and restores its mesh when it
     };
     const frame=async action=>{
       meshes=0;
-      await new Promise(done=>{const off=map.on('render',()=>{off();done();});action();});
+      await new Promise((done,reject)=>{
+        const fail=e=>{off();reject(e.error);};
+        const off=map.on('render',()=>{off();window.removeEventListener('error',fail);done();});
+        window.addEventListener('error',fail,{once:true});
+        action();
+      });
       const p=map.project(at);
-      return {solid:meshes>0,hit:layer.pickBuilding(p)?.footprintId,red:harness.sample([[p.x,p.y]])[0][0]};
+      const [red,green]=harness.sample([[p.x,p.y]])[0];
+      return {solid:meshes>0,hit:layer.pickBuilding(p)?.footprintId,red,green};
     };
     try {
       const shadows={mode:'fixed',directionToLight:[1,0,0.2],ambient:1,softness:0,shadowStrength:0.7};
@@ -1655,10 +1741,29 @@ it('keeps a subpixel building visible and pickable and restores its mesh when it
       frames.push(await frame(()=>map.setView({lng:lng+0.0001})));
       rejectBuilding=false;
       frames.push(await frame(()=>map.setView({lng})));
-      return {frames,rejected};
+      const solid=await frame(()=>layer.setBuildingHighlight(frames[0].hit,'#00ff00'));
+      // If even the fallback fill exceeds the budget the map must remain pickable.
+      rejectBuilding=true;
+      const limited=await frame(()=>map.setLighting({mode:'none'}));
+      rejectBuilding=false;
+      const flat=await frame(()=>map.setView({lng:lng+0.0001}));
+      const raised=await frame(()=>map.setLighting(shadows));
+      return {frames,rejected,limited,selection:[solid,flat,raised]};
     } finally {gl.drawArrays=draw;}
   }`);
   expect(result.rejected).toBeGreaterThan(0);
+  expect(result.limited.hit).toBe(result.frames[0].hit);
+  expect(result.limited.red).toBeGreaterThan(100);
+  expect(result.selection.map((v: { solid: boolean }) => v.solid)).toEqual([
+    true,
+    false,
+    true,
+  ]);
+  for (const frame of result.selection) {
+    expect(frame.hit).toBe(result.frames[0].hit);
+    expect(frame.green).toBeGreaterThan(100);
+    expect(frame.green).toBeGreaterThan(frame.red);
+  }
   expect(result.frames.map((v: { solid: boolean }) => v.solid)).toEqual([
     false,
     true,
@@ -2017,9 +2122,21 @@ it('publishes shared worker imagery and inspection data across views and recover
   const evaluate = await openMvtBrowser();
   const results = await evaluate(`async()=>{
     const {createGlobeData}=await import('/src/index.ts');
+    const {sampleCanvasPixels}=await import('/tests/canvas-pixels.ts');
     const original=window.Worker;
+    const theme=(geometry,survey)=>({
+      background:'#112233',
+      layers:{'survey areas':{
+        fillColor:'#00cc77',pointColor:'#ff0000',pointRadius:12,labelFields:[],
+        filter:['all',['==',['geometry-type'],geometry],['==',['get','survey'],survey]],
+      }},
+    });
+    const idle=map=>new Promise((resolve,reject)=>{
+      const off=map.on('idle',()=>{off();fail();resolve();});
+      const fail=map.on('error',e=>{off();fail();reject(e);});
+    });
     const results=[];
-    for(const fail of [false,true]) {
+    for(const [workerCount,fail] of [[1,false],[0,false],[1,true]]) {
       const data=await createGlobeData(),views=[],canvases=[];
       let starts=0, sent=0, received=0, stops=0;
       window.Worker=new Proxy(original,{construct:(target,args)=>{
@@ -2032,46 +2149,73 @@ it('publishes shared worker imagery and inspection data across views and recover
         w.terminate=()=>{stops++;stop();};
         return w;
       }});
-      const source=data.addSource({id:'survey',type:'mvt-xyz',workerCount:2,urlTemplate:'/tests/fixtures/mvt/survey.mvt?z={z}&x={x}&y={y}',maxZoom:0});
+      const source=data.addSource({id:'survey',type:'mvt-xyz',workerCount,urlTemplate:'/tests/fixtures/mvt/survey.mvt?z={z}&x={x}&y={y}',maxZoom:0});
       const open=async()=>{
         const canvas=document.createElement('canvas');
         canvas.style.cssText='width:160px;height:120px';document.body.append(canvas);canvases.push(canvas);
         const map=await data.createGlobeMap(canvas,{view:{lng:-45,lat:12,z:11000000,bearing:0},lighting:{mode:'none'}});
         views.push(map);
-        const settled=new Promise((resolve,reject)=>{map.on('idle',resolve);map.on('error',reject);});
-        map.addLayer({id:'base',type:'mvt',source,tileFadeDurationMs:0});
+        const settled=idle(map);
+        map.addLayer({id:'base',type:'mvt',source,tileFadeDurationMs:0,theme:theme('polygon','local')});
         await settled;
         return map;
       };
-      let single,features,inspected;
+      let single,shared;
+      const frames=[];
       try{
         const a=await open();
         single=sent;
         const b=await open();
+        shared=sent;
         a.release();
         const query=b.getMvtFeatures(source);
-        const ids=query.getFeatureIds('survey areas',0,10);
-        features=ids.length;
-        inspected=query.getFeature('survey areas',ids[1]).paths.length;
+        const locations=[[-25,5],[-52.55859375,36.59788913]].map(([lng,lat])=>{
+          const p=b.project({lng,lat});
+          return [p.x,p.y];
+        });
+        const inspect=()=>{
+          const pixels=sampleCanvasPixels(canvases[1],locations).map(pixel=>pixel.slice(0,3));
+          const features=query.getFeatureIds('survey areas',0,10).map(id=>{
+            const feature=query.getFeature('survey areas',id);
+            return [feature.originalId,feature.properties.survey,feature.paths.length];
+          });
+          frames.push({pixels,features});
+        };
+        inspect();
+        for(const next of [theme('point','local'),theme('point','regional')]){
+          const settled=idle(b);
+          b.getLayer('base').setTheme(next);
+          await settled;
+          inspect();
+        }
       } finally {
         window.Worker=original;
         views.forEach(v=>v.release());data.release();canvases.forEach(c=>c.remove());
       }
-      results.push({starts,single,sent,received,stops,features,inspected});
+      results.push({starts,single,shared,sent,received,stops,frames});
     }
     return results;
   }`);
+  const background = [17, 34, 51];
+  const features = [
+    [9, 'local', 0],
+    [10, 'local', 2],
+    [11, 'local', 3],
+  ];
   for (const row of results) {
-    expect(row.features).toBe(3);
-    expect(row.inspected).toBeGreaterThan(0);
-    expect(row.starts).toBeGreaterThan(0);
-    expect(row.sent).toBe(row.single);
+    expect(row.shared).toBe(row.single);
+    expect(row.frames).toEqual([
+      { pixels: [[0, 204, 119], background], features },
+      { pixels: [background, [255, 0, 0]], features },
+      { pixels: [background, background], features },
+    ]);
   }
-  expect(results[0].sent).toBeGreaterThan(0);
+  expect(results[0].single).toBeGreaterThan(0);
+  expect(results[0].sent).toBeGreaterThan(results[0].shared);
   expect(results[0].received).toBe(results[0].sent);
   expect(results[0].stops).toBe(results[0].starts);
-  expect(results[1].starts).toBe(1);
-  expect(results[1].sent).toBe(0);
+  expect(results[1]).toMatchObject({ starts: 0, sent: 0 });
+  expect(results[2]).toMatchObject({ starts: 1, sent: 0 });
 });
 
 it('matches street imagery, restored road names and footprint identities with and without workers', async () => {
@@ -2316,3 +2460,222 @@ it('releases transferred road coordinates while the bitmap and lazy labels are s
   }`);
   expect(result).toEqual({ released: true, width: 512, path: true });
 });
+
+it('picks only drawn symbols on the last frame and lets selection override priority across layers', async () => {
+  const evaluate = await openMvtBrowser();
+  const hits = await evaluate(`async()=>{
+ const map=await harness.mount({view:{lng:0,lat:0,z:12000000,bearing:0,pitch:0}});
+ const image=await harness.whiteIcon();
+ const next=()=>new Promise(resolve=>{const off=map.on('render',()=>{off();resolve();});});
+ const at={x:400,y:300};
+ const draw=async(action)=>{const pending=next();action();await pending;return map.pickSymbol(at)?.id??null;};
+ const add=(id,key,priority)=>{
+ const source=map.data.addSource({type:'points',id});
+ source.add([{id:key,lng:0,lat:0,z:0}]);
+ const layer=map.addLayer({type:'icons',source,id,style:{image,width:30,height:30,anchor:[.5,.5]}});
+ map.setSymbolLayout(id,{group:'places',priority});
+ return layer;
+ };
+ const city=add('cities',17,10),town=add('towns','town',1);
+ await next();
+ const result=[map.pickSymbol(at)?.id,await draw(()=>map.setSymbolLayout('towns',{group:'places',preferredId:'town'})),
+ await draw(()=>town.setState({visible:false})),await draw(()=>city.setState({opacity:0}))];
+ return result;
+ }`);
+  expect(hits).toEqual([17, 'town', 17, null]);
+});
+
+it('keeps a selected roof pickable through an animated reversal on video', async () => {
+  const evaluate = await openMvtBrowser();
+  await evaluate(`async()=>{
+    const ll = (x,y) => ({lng:(8192+x/4096)/16384*360-180,
+      lat:Math.atan(Math.sinh(Math.PI*(1-2*(8192+y/4096)/16384)))*180/Math.PI});
+    const map=await harness.mount({view:{lng:ll(2048,2048).lng,lat:ll(2048,2048).lat-680*Math.tan(46*Math.PI/180)/111319,z:680,bearing:0,pitch:46},lighting:{mode:'none'}},'video');
+    const bytes=await (await fetch('/tests/fixtures/mvt/streets-and-buildings.mvt')).arrayBuffer();
+    const original=window.fetch.bind(window);let reads=0;
+    window.fetch=async(url,init)=>{if(!String(url).includes('/scene/'))return await original(url,init);
+      const center=String(url).endsWith('/14/8192/8192');if(center)reads++;return new Response(center?bytes:new Uint8Array());};
+    const source=map.data.addSource({id:'scene',type:'mvt-xyz',urlTemplate:'/scene/{z}/{x}/{y}',maxZoom:14});
+    const style={fillColor:'#ff1010'},theme={background:'#112233',layers:{building:style,buildings:style}};
+    const options={id:'map',type:'mvt',source,theme,tileFadeDurationMs:300,filter:{include:['building','buildings']}};
+    const idle=()=>new Promise(r=>{const off=map.on('idle',()=>{off();r();});});
+
+ const layer=map.addLayer(options);
+ await idle();
+ const p=map.project(ll(1700,2048));
+ window.reverseRoof=async()=>{
+   const values=[];
+   let reversed=false;
+   const animation={mode:'feedback',durationMs:600};
+   const start=harness.startVideoMotion();
+   const done=idle();
+   const off=map.on('render',()=>{
+     const scale=layer.getBuildingScale();
+     const hit=layer.pickBuilding(p);
+     const [pixel]=harness.sample([[p.x,p.y]]);
+     values.push([scale,hit?.footprintId,pixel[0]]);
+     if(!reversed&&scale<.6){
+       reversed=true;
+       layer.setBuildingMode('extruded',animation,start+(1-scale)*animation.durationMs);
+     }
+   });
+   layer.setBuildingMode('flat',animation,start);
+   await done;off();
+   const cycles=[];
+   const column=Array.from({length:110},(_,i)=>[p.x,p.y-i]);
+   for (const mode of ['flat','extruded']) {
+     const frames=[];
+     const stop=map.on('render',()=>{
+       const pixels=harness.sample(column);
+       const roof=pixels.findLastIndex(([r,g,b])=>r>90 && r>3*g && r>3*b);
+       frames.push([layer.getBuildingScale(),layer.pickBuilding(p)?.footprintId,pixels[0][0],roof]);
+     });
+     const settled=idle();
+     layer.setBuildingMode(mode,animation,harness.startVideoMotion());
+     await settled;stop();
+     cycles.push(frames);
+   }
+   return [values,...cycles];
+ };
+ return true;
+ }`);
+  await evaluate.call('browser_start_video', {
+    filename: resolve('artifacts/mvt-browser/reverse-height.webm'),
+    size: { width: 800, height: 600 },
+    fps: 12,
+  });
+  try {
+    const [frames, down, up] = await evaluate(
+      'async()=>await window.reverseRoof()'
+    );
+    expect(frames.length).toBeGreaterThan(5);
+    expect(frames.at(-1)[0]).toBe(1);
+    expect(Math.min(...frames.map(([scale]: number[]) => scale))).toBeLessThan(
+      0.6
+    );
+    expect(frames[0][1]).toBeTruthy();
+    expect(down.at(-1)[0]).toBe(0);
+    expect(up.at(-1)[0]).toBe(1);
+    const flat = down.at(-1)[3],
+      raised = up.at(-1)[3];
+    expect(raised - flat).toBeGreaterThan(20);
+    for (const [scale, , , roof] of [...down, ...up]) {
+      // The roof should move with the reported height, even if the new tiles are slow.
+      expect(Math.abs((roof - flat) / (raised - flat) - scale)).toBeLessThan(
+        0.15
+      );
+    }
+    for (const cycle of [frames, down, up]) {
+      for (const [i, [scale, id, r]] of cycle.entries()) {
+        expect(id).toBe(frames[0][1]);
+        expect(r).toBeGreaterThan(90);
+        if (i) expect(Math.abs(scale - cycle[i - 1][0])).toBeLessThan(0.15);
+      }
+    }
+  } finally {
+    await evaluate.call('browser_stop_video', {});
+  }
+}, 180000);
+
+it.each(['scalar', 'simd'])(
+  'picks one joined Lake Biwa label and a moving point while turning the %s map on video',
+  async (wasm) => {
+    const evaluate = await openMvtBrowser();
+    const result = await evaluate(`async()=>{
+      const lng=899.5/1024*360-180,lat=Math.atan(Math.sinh(Math.PI*(1-2*404.5/1024)))*180/Math.PI;
+      const map=await harness.mount({wasm:'${wasm}',view:{lng,lat,z:115000,bearing:0,pitch:0},
+        lighting:{mode:'none'},stars:{enabled:false}},'video');
+      map.setGroundColor('#122437');
+      // One horizontal line from (0,2048) to (4096,2048) in each adjacent tile.
+      const text='琵琶湖',name=new TextEncoder().encode(text);
+      const feature=[8,1,18,2,0,0,24,2,34,8,9,0,128,32,10,128,64,0];
+      const layer=[120,2,10,5,...new TextEncoder().encode('water'),18,feature.length,...feature,
+        26,4,...new TextEncoder().encode('name'),34,2+name.length,10,name.length,...name,40,128,32];
+      const bytes=Uint8Array.of(26,layer.length,...layer);
+      const original=window.fetch.bind(window);
+      window.fetch=async(url,init)=>{
+        if(!String(url).includes('/lake/'))return await original(url,init);
+        return new Response(/[/]10[/](898|899|900)[/]404$/.test(String(url))?bytes:new Uint8Array());
+      };
+      const idle=()=>new Promise(r=>{const off=map.on('idle',()=>{off();r();});});
+      const source=map.data.addSource({id:'lake',type:'mvt-xyz',urlTemplate:'/lake/{z}/{x}/{y}',minZoom:10,maxZoom:10});
+      const water=map.addLayer({id:'water',type:'line',source,sourceLayer:'water',
+        joinBy:['name'],paint:{color:'#4088dd',width:3,dash:[6,3]}});
+      const points=map.data.addSource({id:'boat',type:'points'});
+      points.add([{id:17,lng:lng-.2,lat:lat-.15,z:0}]);
+      map.addLayer({id:'boat',type:'icons',source:points,style:{image:await harness.whiteIcon(),width:20,height:20,anchor:[.5,.5],color:[1,0,1,1]}});
+      const ink=document.createElement('canvas');
+      ink.width=80;ink.height=24;
+      const pen=ink.getContext('2d');
+      pen.fillStyle='#00ffff';pen.fillRect(0,0,80,24);
+      pen.fillStyle='black';pen.font='bold 16px sans-serif';pen.textAlign='center';pen.fillText(text,40,18);
+      const image=await map.data.addIcon({id:'lake-name',image:pen.getImageData(0,0,80,24)});
+      const labels=map.addLayer({id:'names',type:'icons',source:map.data.addSource({id:'names',type:'points'}),style:{image,width:80,height:24}});
+      await idle();
+      const lines=water.getJoinedLines();
+      const paths=lines.map(({vertices})=>map.data.createLineLabelPath(vertices));
+      labels.setLineLabels(paths.map(path=>({id:text,path,image,width:80,height:24,placement:'fixed'})));
+      for(const path of paths)path.release();
+      await idle();
+      window.moveLake=async()=>{
+        const frames=[],start=harness.startVideoMotion(),interpolation={mode:'feedback',durationMs:900};
+        const off=map.on('render',()=>{
+          const p=map.project(points.getPointState(17).current),mid=map.project({lng,lat});
+          const pixel=harness.sample([[p.x,p.y]])[0];
+          frames.push([map.pickSymbol(mid)?.id,map.pickSymbol(p)?.id,p.x,pixel[0],pixel[2],water.getJoinedLines().length]);
+        });
+        points.update({id:17,lng:{value:lng+.2,interpolation}},start);
+        map.setView({lng:{value:lng+.08,interpolation},bearing:{value:32,interpolation}},start);
+        await idle();off();return frames;
+      };
+      return lines.map(line=>line.featureIds.map(id=>source.getFeature('water',id).properties.name));
+    }`);
+    expect(result).toEqual([['琵琶湖', '琵琶湖', '琵琶湖']]);
+    const filename = resolve('artifacts/mvt-browser/lake-' + wasm + '.webm');
+    await evaluate.call('browser_start_video', {
+      filename,
+      size: { width: 800, height: 600 },
+      fps: 12,
+    });
+    try {
+      const frames = await evaluate('async()=>await window.moveLake()');
+      expect(frames.length).toBeGreaterThan(5);
+      expect(frames.at(-1)[2] - frames[0][2]).toBeGreaterThan(80);
+      for (const [label, point, , red, blue, count] of frames) {
+        expect([label, point, count]).toEqual(['琵琶湖', 17, 1]);
+        expect(Math.min(red, blue)).toBeGreaterThan(240);
+      }
+    } finally {
+      await evaluate.call('browser_stop_video', {});
+    }
+    const centers: number[] = [];
+    await decodeVideoFrames(
+      filename,
+      'scale=400:300',
+      400 * 300 * 3,
+      (frame) => {
+        let cyan = 0,
+          magenta = 0,
+          x = 0;
+        for (let i = 0; i < frame.length; i += 3) {
+          const r = frame[i],
+            g = frame[i + 1],
+            b = frame[i + 2];
+          if (r < 80 && g > 185 && b > 185) cyan++;
+          if (r > 180 && g < 90 && b > 180) {
+            magenta++;
+            x += (i / 3) % 400;
+          }
+        }
+        if (!magenta && !cyan) return;
+        // One 80 x 24 label at half resolution, less text and compression at the edges.
+        expect(cyan).toBeGreaterThan(200);
+        expect(cyan).toBeLessThan(550);
+        expect(magenta).toBeGreaterThan(30);
+        centers.push(x / magenta);
+      }
+    );
+    expect(Math.max(...centers) - Math.min(...centers)).toBeGreaterThan(35);
+  },
+  180000
+);

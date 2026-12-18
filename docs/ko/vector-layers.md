@@ -80,6 +80,37 @@ buildings.setFeatureExtrusionScale('tower', 1.5);
 
 모든 지형지물을 제거하려면 `district.replaceFeatures([])`를 호출합니다. 아이콘을 위한 지점도 동시에 교체하려면 두 번째 인자에 지점 목록을 전달합니다. 각 지형지물의 `pointIds`에는 대응하는 지점의 ID를 나열합니다. 두 번째 인자를 생략하면 현재 지점이 계승됩니다. 지형지물의 ID가 중복되거나 입력에 오류가 있으면 업데이트 전의 지형지물과 지점이 남아있습니다.
 
+## GeoJSON의 점과 선, 면을 함께 그리기
+
+GeoJSON은 좌표와 속성을 JSON으로 표현하는 형식입니다. 이미 읽어 둔 도형, 지물 `Feature` 또는 지물 목록 `FeatureCollection`을 `convertGeoJson`에 전달하면 지도를 만들기 전에도 변환 결과를 확인할 수 있습니다. 다음 예제는 `district`에 도로와 정류장을 추가합니다. 정류장은 같은 소스를 참조하는 [아이콘 레이어](./points-and-icons.md)로 표시합니다.
+
+```ts
+import { convertGeoJson } from 'globe-map';
+
+const controller = new AbortController();
+const result = await convertGeoJson({
+  type: 'Feature',
+  id: 'main',
+  properties: { name: 'Main Street' },
+  geometry: {
+    type: 'GeometryCollection',
+    geometries: [
+      { type: 'LineString', coordinates: [[-0.008, -0.002], [0.008, -0.002]] },
+      { type: 'Point', coordinates: [0, -0.002] },
+    ],
+  },
+}, controller.signal);
+district.replaceGeometry(result.data, result.points);
+```
+
+경도와 위도를 차례로 도 단위로 지정합니다. 높이가 있으면 세 번째 값으로 미터 단위로 지정합니다. 높이가 없는 지점은 지표면을 따릅니다. 다각형의 첫 번째 고리는 외곽선이고 나머지는 안뜰 같은 구멍입니다. 각 고리의 마지막에는 첫 좌표를 한 번 더 넣으세요.
+
+숫자 `7`과 문자열 `'7'`은 서로 다른 ID입니다. ID가 없으면 다른 값과 겹치지 않는 ID가 생성됩니다. `district.getFeature('main')`으로 원래 속성, 선과 면의 경로, 소속 지점의 ID를 확인할 수 있습니다. 문자열, 숫자, 불리언, `null` 속성은 지점에도 복사됩니다.
+
+`GeometryCollection`이나 여러 부분으로 구성된 도형에서 `component`는 바깥쪽부터 안쪽까지 0부터 센 인덱스를 나열합니다. 선과 고리는 `result.data.paths`에서, 지점은 `result.points`와 같은 순서인 `result.pointComponents`에서 확인합니다. 예제에서 정류장의 `component`는 `[1]`입니다. `result.ignored`에는 비어 있거나 `null`인 도형의 수가 들어갑니다.
+
+대용량 데이터의 변환은 `controller.abort()`로 취소할 수 있습니다. 변환 중에는 입력을 수정하지 마세요. 변환을 취소하거나 잘못된 좌표나 중복 ID가 있으면 기존 도형과 지점이 그대로 유지됩니다.
+
 ## 지역이나 좌표 목록을 한꺼번에 업데이트합니다
 
 지역별로 데이터를 준비하는 경우, 그룹명과 지형지물 목록을 쌍으로 등록할 수 있습니다. 위의 예에서 준비한 `features`를 중심가로 등록하려면 다음과 같이 작성합니다.

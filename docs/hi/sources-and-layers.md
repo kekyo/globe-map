@@ -229,3 +229,51 @@ if (hit) {
   console.log(hit.footprintId, feature?.properties, feature?.originalId);
 }
 ```
+
+## वेक्टर टाइलें देखें और छाँटें
+
+`readMvtMetadata` मानचित्र टाइलें डाउनलोड किए बिना TileJSON पढ़ता है। सेवा बदलते समय पिछला अनुरोध `controller.abort()` से रद्द करें। `metadata.layers` न होने का अर्थ है कि सेवा ने सूची नहीं भेजी। खाली सूची का अर्थ है कि कोई परत उपलब्ध नहीं है। हर परत की ज़ूम सीमा में वही स्तर आते हैं जो सेवा और परत दोनों पर उपलब्ध हैं। सेटिंग फिर से इस्तेमाल करने के लिए स्रोत को `metadata` दें।
+
+```ts
+import { readMvtMetadata } from 'globe-map';
+
+const controller = new AbortController();
+const metadata = await readMvtMetadata(tileJsonUrl, controller.signal);
+for (const [name, range] of metadata.layers ?? []) {
+  console.log(name, range.minZoom, range.maxZoom);
+}
+const source = data.addSource({ id: 'streets', type: 'mvt-xyz', metadata });
+```
+
+रेलमार्ग अलग से दिखाने के लिए उन्हीं फ़ीचर को आधार मानचित्र से हटाएँ। इस उदाहरण में रेखा की चौड़ाई ज़ूम स्तर 10 पर 2 पिक्सेल से स्तर 14 पर 6 पिक्सेल तक समान दर से बढ़ती है। इस सीमा के बाहर निकटतम सिरे का मान रहता है। पुल सड़कों के ऊपर और सुरंगें नीचे दिखाई देती हैं। स्तर 14 से सुरंगें खंडित रेखाओं में दिखती हैं।
+
+```ts
+const rail = ['in', ['get', 'class'], ['literal', ['rail', 'transit']]];
+basemap.setTheme({ layers: { transportation: {
+  filter: ['!', rail],
+  lineWidth: ['interpolate', ['linear'], ['zoom'], 10, 2, 14, 6],
+  bridgeFilter: ['==', ['get', 'brunnel'], 'bridge'],
+  tunnelFilter: ['==', ['get', 'brunnel'], 'tunnel'],
+} } });
+const trains = map.addLayer({
+  id: 'railways', type: 'line', source: osm, sourceLayer: 'transportation',
+  filter: rail, joinBy: ['name', 'class'],
+  paint: { lines: 'lines', color: '#606060', width: 2, dash: [4, 2] },
+});
+```
+
+`line`, `fill` या `icons` परत में `setFeatureFilter` से पहले से लोड किए गए फ़ीचर फिर से चुनें। फ़िल्टर हटाने के लिए `null` दें। अमान्य व्यंजक पर पिछला चयन बना रहता है। `getDisplayedFeatureIds()` शर्त और आकृति के प्रकार से मेल खाने वाले ID देता है। मूल फ़ीचर `getMvtFeatures` से देख सकते हैं।
+
+गुण न मिलने पर `get` का परिणाम `null` होता है। `coalesce` पहला ऐसा मान चुनता है जो `null` नहीं है। `geometry-type` का परिणाम `point`, `line` या `polygon` होता है। `zoom` दिख रहा ज़ूम स्तर देता है। तुलना में प्रकार नहीं बदलते। सूची में मान जाँचने के लिए `in` के साथ `literal` ऐरे दें। सभी शर्तों के लिए `all`, किसी एक के लिए `any` और निषेध के लिए `!` लगाएँ। (`==`, `!=`, `>`, `>=`, `<`, `<=`)
+
+`joinBy` समान गुणों वाले सिरों को तभी जोड़ता है जब एक ही रास्ता संभव हो। इससे रेखा के खंडों का अंतर बना रहता है। `getJoinedLines()` के हर पथ में क्रम से `featureIds` और भौगोलिक निर्देशांक `vertices` मिलते हैं। निर्देशांक `data.createLineLabelPath` को दें और `setLineLabels` के बाद अपना संदर्भ छोड़ दें। परत अपना संदर्भ रखती है। [MVT](../../globe-map/tests/mvt-inspector.html)
+
+## इमारत की ऊँचाई और चयन
+
+दिशा पलटने पर बदलाव दिखाई दे रही ऊँचाई से शुरू होता है। `getBuildingScale()` का मान समतल रूप में 0 और पूरी ऊँचाई पर 1 होता है। केवल इसी दृश्य में चुनी हुई रूपरेखा का रंग बदलने के लिए `pickBuilding` से मिला `footprintId` `setBuildingHighlight` को दें। रंग हटाने के लिए `null` दें।
+
+```ts
+basemap.setBuildingMode('flat', { mode: 'feedback', durationMs: 500 });
+const building = basemap.pickBuilding(point);
+if (building) basemap.setBuildingHighlight(building.footprintId, '#ff9900');
+```

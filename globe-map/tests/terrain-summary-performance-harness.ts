@@ -11,7 +11,7 @@ import {
 } from './terrain-resident-geometry.ts';
 import { createMeter } from '../src/measurement.ts';
 import { createTerrainGPUProbe } from './terrain-gpu-probe.ts';
-import { createTerrainSummaryGpuTimer } from './terrain-summary-gpu-timer.ts';
+import { createGpuTimer } from '../src/gpu-timer.ts';
 import type { FrameMeasurement, InputMeasurement } from '../src/measurement.ts';
 import type { GlobeMap, PointSource } from '../src/types.ts';
 import type { HeightGrid, TerrainGridSet } from '../src/terrain-types.ts';
@@ -458,7 +458,7 @@ const runCase = async (options: SummaryPerformanceOptions) => {
     new Promise<void>((resolve) => originalRAF.call(window, () => resolve()));
   const timer =
     options.pass === 'gpu'
-      ? createTerrainSummaryGpuTimer(
+      ? createGpuTimer(
           gl,
           {
             now: () => performance.now(),

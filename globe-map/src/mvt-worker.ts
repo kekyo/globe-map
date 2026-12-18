@@ -9,6 +9,7 @@ import {
   type MvtTileData,
 } from './mvt-decoding.ts';
 import type { MvtRequest, MvtResult } from './mvt-pool.ts';
+import { paintedMvtFootprints } from './mvt-footprint-selection.ts';
 import { drawMvtTile } from './mvt-cartography.ts';
 import { isMvtBuilding } from './mvt-buildings.ts';
 import { mvtTheme } from './mvt-theme.ts';
@@ -84,20 +85,9 @@ host.onmessage = async ({ data }) => {
       transfer.push(image);
       result.captions = painted.captions;
       // Do not clone Path2D, callable label paths or the per-feature object graph.
-      const indices = new Map<string, number[]>();
-      for (const item of painted.painted) {
-        if (item.kind !== 'fill' || !('footprintId' in item.source)) continue;
-        const name = item.source.sourceLayer;
-        let list = indices.get(name);
-        if (!list) indices.set(name, (list = []));
-        list.push(item.pathIndex);
-      }
-      result.footprints = new Map();
-      for (const [name, list] of indices) {
-        const selected = Uint32Array.from(list);
-        result.footprints.set(name, selected);
+      result.footprints = paintedMvtFootprints(painted.painted);
+      for (const selected of result.footprints.values())
         transfer.push(selected.buffer);
-      }
       for (const [name, layer] of layers) {
         // Only the extrusion index needs descriptors eagerly on the main thread.
         if (style.mode === 'extruded' && isMvtBuilding(name)) continue;

@@ -3,6 +3,7 @@
 // Under MIT
 // https://github.com/kekyo/globe-map
 
+import { compileMvtFilter, mvtWidth } from './mvt-filter.ts';
 import type { MvtLayerFilter, MvtLayerStyle, MvtTheme } from './mvt-types.ts';
 import { mvtBuildingPalette } from './mvt-building-palette.ts';
 
@@ -230,6 +231,15 @@ const order = (name: string) => {
 export const isMvtRoadLayer = (name: string) =>
   roads.has(name) && !labels.has(name);
 
+/** Validates and detaches the selection for one display, independent of its shared tile style.
+ * @param footprintId Exterior ring ID from picking. @param value Six-digit RGB colour.
+ * @returns The selected ring and its validated colour. */
+export const mvtBuildingHighlight = (footprintId: string, value: string) => {
+  if (!footprintId || typeof footprintId !== 'string')
+    throw new TypeError('Invalid footprint ID.');
+  return { footprintId, color: color(value) };
+};
+
 /** Resolves a serializable style against a built-in palette. @param input Preset or theme data. @returns Detached styles and draw ordering. */
 export const mvtTheme = (input: MvtTheme) => {
   const spec = typeof input === 'string' ? { base: input } : input;
@@ -237,6 +247,10 @@ export const mvtTheme = (input: MvtTheme) => {
     throw new RangeError('Unknown MVT theme.');
   const palette = palettes[spec.base ?? 'light'];
   const background = color(spec.background ?? palette.background);
+  const bridges = new Map<string, ReturnType<typeof compileMvtFilter>>(),
+    tunnels = new Map<string, ReturnType<typeof compileMvtFilter>>();
+  const filters = new Map<string, ReturnType<typeof compileMvtFilter>>(),
+    widths = new Map<string, ReturnType<typeof mvtWidth>>();
   const overrides = new Map<string, MvtLayerStyle>();
   if (spec.layers !== undefined && !object(spec.layers))
     throw new TypeError('Invalid MVT theme layers.');
@@ -245,6 +259,13 @@ export const mvtTheme = (input: MvtTheme) => {
       throw new TypeError('Invalid MVT layer style.');
     for (const [key, value] of Object.entries(style)) {
       if (colors.has(key)) color(value);
+      else if (key === 'bridgeFilter')
+        bridges.set(name, compileMvtFilter(value));
+      else if (key === 'tunnelFilter')
+        tunnels.set(name, compileMvtFilter(value));
+      else if (key === 'filter') filters.set(name, compileMvtFilter(value));
+      else if (key === 'lineWidth' && Array.isArray(value))
+        widths.set(name, mvtWidth(value, maxMvtStylePixels));
       else if (numbers.has(key)) {
         if (!Number.isFinite(value) || value <= 0 || value > maxMvtStylePixels)
           throw new RangeError('Invalid MVT style size.');
@@ -252,7 +273,7 @@ export const mvtTheme = (input: MvtTheme) => {
         throw new RangeError('Unknown MVT style property: ' + key);
     }
     overrides.set(name, {
-      ...style,
+      ...structuredClone(style),
       ...(style.labelFields !== undefined && {
         labelFields: names(style.labelFields),
       }),
@@ -260,6 +281,7 @@ export const mvtTheme = (input: MvtTheme) => {
   }
   const byName = <T>([a]: [string, T], [b]: [string, T]) =>
     a < b ? -1 : a > b ? 1 : 0;
+  const highlight = spec.buildingHighlight;
   const key = JSON.stringify([
     spec.base ?? 'light',
     background.toLowerCase(),
@@ -273,6 +295,26 @@ export const mvtTheme = (input: MvtTheme) => {
   >();
   return {
     key,
+    buildingHighlight: highlight
+      ? mvtBuildingHighlight(highlight.footprintId, highlight.color)
+      : undefined,
+    graded: (name: string) => bridges.has(name) || tunnels.has(name),
+    structure: (
+      name: string,
+      p: Readonly<Record<string, unknown>>,
+      z: number
+    ) =>
+      tunnels.get(name)?.(p, 'line', z)
+        ? -1
+        : bridges.get(name)?.(p, 'line', z)
+          ? 1
+          : 0,
+    accepts: (
+      name: string,
+      p: Readonly<Record<string, unknown>>,
+      kind: 'point' | 'line' | 'polygon',
+      z: number
+    ) => filters.get(name)?.(p, kind, z) ?? true,
     // Detach the structured-clone input from the caller's mutable options.
     source: {
       base: spec.base ?? 'light',
@@ -336,7 +378,10 @@ export const mvtTheme = (input: MvtTheme) => {
             lineWidth = Math.max(1.2, Math.min(2.1, 1.2 * zoomScale));
           }
         }
-        const width = overrides.get(name)?.lineWidth ?? lineWidth;
+        const value = overrides.get(name)?.lineWidth;
+        const width =
+          (typeof value === 'number' ? value : widths.get(name)?.(zoom)) ??
+          lineWidth;
         if (
           zoom >= 14 &&
           width >= 2.3 &&
@@ -373,12 +418,15 @@ export const mvtTheme = (input: MvtTheme) => {
         pointColor = palette.healthcare;
         priority = 1;
       } else if (name === 'addresses' || name === 'housenumber') priority = 5;
+      const override = overrides.get(name);
+      const width =
+        typeof override?.lineWidth === 'number'
+          ? override.lineWidth
+          : (widths.get(name)?.(zoom) ?? lineWidth);
       return {
         fillColor,
         lineColor,
-        lineWidth,
         linePattern,
-        casingWidth,
         pointColor,
         pointRadius: poi ? 1.8 : 2.6,
         textColor: palette.text,
@@ -388,7 +436,9 @@ export const mvtTheme = (input: MvtTheme) => {
         labelPoint: pointLabels.has(name),
         poi,
         priority,
-        ...overrides.get(name),
+        ...override,
+        lineWidth: width,
+        casingWidth,
       };
     },
   };

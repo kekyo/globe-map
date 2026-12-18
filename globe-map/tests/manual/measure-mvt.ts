@@ -28,7 +28,7 @@ import { mvtProbeTransform } from './mvt-probe-transform.ts';
 import { summarizeMvtPhases } from './mvt-phases.ts';
 import { inspectMvtVideo, mvtFrameDifference } from './mvt-transition-video.ts';
 import { analyzeMvtImageReuse } from './mvt-image-reuse.ts';
-import { createTerrainSummaryGpuTimer } from '../terrain-summary-gpu-timer.ts';
+import { createGpuTimer } from '../../src/gpu-timer.ts';
 import {
   mvtFrameTimeline,
   mvtInputPresentation,
@@ -464,9 +464,7 @@ try {
           ',fade:' +
           fade +
           ',createTimer:' +
-          (detailed
-            ? '(' + createTerrainSummaryGpuTimer.toString() + ')'
-            : 'undefined') +
+          (detailed ? '(' + createGpuTimer.toString() + ')' : 'undefined') +
           '}'
         : ',undefined') +
       ',' +

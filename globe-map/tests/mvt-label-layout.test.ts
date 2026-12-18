@@ -3,6 +3,7 @@
 // Under MIT
 // https://github.com/kekyo/globe-map
 
+import { placeSymbols, insideSymbol } from '../src/symbols.ts';
 import { expect, it, vi } from 'vitest';
 import { layoutMvtCaptions } from '../src/mvt-cartography.ts';
 import { mvtTheme } from '../src/mvt-theme.ts';
@@ -305,4 +306,30 @@ it('keeps labels touching across cell boundaries and limits testing to nearby oc
     481,
   ]);
   expect(work.comparisons).toBeLessThan(480 * 8);
+});
+
+it('lets a preferred town reclaim space from a city, road and water label until deselected', () => {
+  const corners = [
+    { x: 10, y: 0 },
+    { x: 20, y: 10 },
+    { x: 0, y: 10 },
+    { x: 10, y: 20 },
+  ];
+  const items = ['city', 'lake', 'road', 'town'].map((id, i) => ({
+    id,
+    corners,
+    layout: { group: 'names', priority: 4 - i, preferredId: '' },
+  }));
+  const hidden = placeSymbols(items);
+  expect(items.filter((s) => !hidden.has(s)).map((s) => s.id)).toEqual([
+    'city',
+  ]);
+  items[3].layout.preferredId = 'town';
+  const selected = placeSymbols(items);
+  expect(items.filter((s) => !selected.has(s)).map((s) => s.id)).toEqual([
+    'town',
+  ]);
+  expect(placeSymbols(items.slice(0, 3)).has(items[0])).toBe(false);
+  expect(insideSymbol(corners, { x: 10, y: 10 })).toBe(true);
+  expect(insideSymbol(corners, { x: 1, y: 1 })).toBe(false);
 });

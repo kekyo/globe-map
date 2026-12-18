@@ -343,6 +343,7 @@ it('zooms and switches between credited raster and Shortbread tiles in the OSM d
           line.startsWith('Tile feature ID:')
       );
   };
+  await expect.poll(location).toContain('Symbol · pois');
   const first = await readIds();
   expect(first).toEqual([
     expect.stringMatching(/^Footprint ID: .+/),
@@ -354,6 +355,16 @@ it('zooms and switches between credited raster and Shortbread tiles in the OSM d
   expect(second[1]).toBe(first[1]);
   expect(second[0]).toMatch(/^Footprint ID: .+/);
   expect(second[0]).not.toBe(first[0]);
+  await touch.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [{ id: 1, x: 360, y: 230 }],
+  });
+  await touch.send('Input.dispatchTouchEvent', {
+    type: 'touchEnd',
+    touchPoints: [],
+  });
+  await expect.poll(location).toContain('Symbol · pois');
+  expect(await readIds()).toEqual(first);
   await call('browser_evaluate', {
     function: `() => {
     const gl=document.querySelector('canvas').getContext('webgl2');

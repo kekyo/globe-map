@@ -107,6 +107,52 @@ window.addEventListener('pagehide', () => session.release(), { once: true });
 
 यदि आप ऐप में वास्तव में उपयोग किए जाने वाले सोर्स या कैमरा ऑपरेशन को मापना चाहते हैं, तो आप `globe-map/benchmark` के समान `createObservedGlobeData` का उपयोग करेंगे। डेटा को रजिस्टर करें और `createObservedView` के साथ एक व्यू बनाएं, फिर रिटर्न वैल्यू के `setRecording(true)` के साथ रिकॉर्डिंग शुरू करें, तो आप प्रत्येक फ़्रेम के मापन मानों को कॉलबैक द्वारा प्राप्त कर सकते हैं। `resources()` में उस समय की मेमोरी और रेंडरिंग रिसोर्सेज की जांच की जा सकती है। यदि केवल प्लेबैक समय या स्केल केवल गणना को मापना है, तो `createObservedTimelineCalculation` और `createObservedTimelineMarksCalculation` का उपयोग किया जा सकता है। [मापन API के आर्ग्यूमेंट्स और रिटर्न वैल्यू](../../globe-map/src/benchmark.ts)
 
+## ड्रॉ कमांड की संख्या और GPU पर लगा समय मापें
+
+`createObservedView` से बने व्यू में WebGL का मापन शुरू करने के लिए `startGpuMeasurement()` कॉल करें। यह उदाहरण नए कैनवस पर पहली रेंडरिंग को मापता है। हर व्यू में `setRecording` से स्वतंत्र रूप से मापन कर सकते हैं।
+
+```ts
+import { createObservedGlobeData } from 'globe-map/benchmark';
+
+const surface = document.createElement('canvas');
+surface.style.cssText = 'display: block; width: 320px; height: 200px';
+canvas.after(surface);
+const dataset = await createObservedGlobeData();
+const view = dataset.createObservedView(surface, {
+  view: { lng: 0, lat: 0, z: 12000000, bearing: 0 },
+}, () => {}, () => {});
+try {
+  const interval = view.startGpuMeasurement();
+  await new Promise<void>((resolve) => {
+    const off = view.map.on('idle', () => {
+      off();
+      resolve();
+    });
+  });
+  const result = await interval.stop();
+  console.log(result.drawArrays, result.drawElements, result.submitMs);
+  console.log(result.peakTextureBytes, result.samples, result.status);
+} finally {
+  view.map.release();
+  dataset.release();
+}
+```
+
+`stop()` कॉल करते ही गिनती रुक जाती है। अगला मापन शुरू करने से पहले नतीजे का इंतज़ार करें। इंतज़ार की डिफ़ॉल्ट सीमा पाँच सेकंड है। इसे एक सेकंड करने के लिए `startGpuMeasurement(1000)` का इस्तेमाल करें।
+
+| माप | नतीजा कैसे पढ़ें |
+| --- | --- |
+| ड्रॉ कमांड की संख्या | `drawArrays` और `drawElements` सामान्य ड्रॉ कमांड गिनते हैं। `drawArraysInstanced` और `drawElementsInstanced` एक ही आकृति की कई प्रतियाँ एक साथ बनाने वाले कमांड गिनते हैं। |
+| CPU पर लगा समय | `submitMs` इन चारों तरह के ड्रॉ कमांड कॉल करने में लगा कुल समय मिलीसेकंड में बताता है। |
+| प्रोग्राम की संख्या | `programCreations` मापन के दौरान बने प्रोग्राम गिनता है और `programs` अंत तक बचे प्रोग्राम। |
+| टेक्सचर का आकार | `textureBytesAtStart`, `textureBytes` और `peakTextureBytes` क्रम से शुरुआत का, अंत का और अधिकतम आकार बाइट में बताते हैं। |
+
+टेक्सचर के आकार की गणना चित्र के आयामों और फ़ॉर्मैट से होती है। इसमें RGBA8, RGBA32F, R32F और R32UI के दो आयामी टेक्सचर, उनके छोटे संस्करण और दृश्य के रंग सहेजने वाला चित्र शामिल हैं। गहराई और रेंडरिंग के बफ़र छोड़ दिए जाते हैं। GPU की भौतिक मेमोरी और WebAssembly की मेमोरी का इस्तेमाल अलग-अलग मापा जाता है। मापन के बाहर भी `view.resources().gpu` से मौजूदा आकार और प्रोग्राम की संख्या देख सकते हैं।
+
+`samples` में हर फ़्रेम के नतीजे क्रम से मिलते हैं। `status` का मान `ready` हो तो `ms` GPU पर बीता समय मिलीसेकंड में बताता है। इसमें कमांड के इंतज़ार का समय भी शामिल है। मापन न हो पाने पर `ms` का मान `null` होता है और `status` इसकी वजह बताता है। [WebGL का टाइमर एक्सटेंशन](https://registry.khronos.org/webgl/extensions/EXT_disjoint_timer_query_webgl2/) उपलब्ध न हो तो `unsupported`, घड़ी का क्रम टूटे तो `disjoint` और इंतज़ार की सीमा पार हो जाए तो `timeout` मिलता है। एक ही WebGL कॉन्टेक्स्ट में बीते समय के दो मापन एक साथ न चलाएं।
+
+पूरी अवधि के लिए `result.status` का मान आम तौर पर `complete` होता है। कॉन्टेक्स्ट खोने पर `context-lost` और व्यू बंद करने पर `released` मिलता है। दोनों ही स्थितियों में लंबित क्वेरी रद्द हो जाती हैं। कॉन्टेक्स्ट बहाल होने पर नया मापन शुरू कर सकते हैं।
+
 ## इमारतों और लेबल का आगे-पीछे दिखना
 
 सामान्य रूप से, जब सामने बिल्डिंग होती है, तो बिल्डिंग के साथ ओवरलैप करने वाले स्थानों और सड़क नामों का हिस्सा छिप जाता है। टेक्स्ट का आकार स्क्रीन पर स्थिर रहता है। MVT स्थानों और POI के प्रतीक, स्थापित बिंदु की गहराई के अनुसार कैमरे की ओर मुख करते हैं। `setLineLabels()` द्वारा पथ के अनुदिश रखी गई छवियाँ, पथ पर गहराई के अनुसार व्यवस्थित होती हैं। रास्टर छवियों में शामिल टेक्स्ट, उस छवि के साथ ही भू-पृष्ठ पर रेंडर किया जाता है।

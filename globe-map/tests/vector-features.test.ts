@@ -4,7 +4,11 @@
 // https://github.com/kekyo/globe-map
 
 import { expect, it } from 'vitest';
-import { createGlobeData, type VectorFeatureInput } from '../src/index.ts';
+import {
+  convertGeoJson,
+  createGlobeData,
+  type VectorFeatureInput,
+} from '../src/index.ts';
 
 it('replaces geographic features with their own lines, polygon rings and attributes', async () => {
   const data = await createGlobeData();
@@ -174,4 +178,225 @@ it('mixes geographic and packed parts, reuses unchanged parts and rejects confli
   } finally {
     data.release();
   }
+});
+
+it.each(['scalar', 'simd'] as const)(
+  'converts a GeoJSON collection before opening the %s dataset and keeps every member address',
+  async (wasm) => {
+    const properties = { name: 'station', nested: { platform: [1, 2] } };
+    const { data, points, pointComponents, ignored } = await convertGeoJson({
+      type: 'FeatureCollection',
+      features: [
+        { type: 'Feature', geometry: null },
+        {
+          type: 'Feature',
+          id: 7,
+          properties,
+          geometry: {
+            type: 'GeometryCollection',
+            geometries: [
+              {
+                type: 'MultiPoint',
+                coordinates: [
+                  [1, 1],
+                  [2, 2, 0],
+                ],
+              },
+              {
+                type: 'GeometryCollection',
+                geometries: [
+                  {
+                    type: 'MultiLineString',
+                    coordinates: [
+                      [
+                        [170, 0],
+                        [-178, 4, 0],
+                      ],
+                      [
+                        [0, 1],
+                        [1, 1],
+                      ],
+                    ],
+                  },
+                  {
+                    type: 'MultiPolygon',
+                    coordinates: [
+                      [
+                        [
+                          [0, 0],
+                          [4, 0],
+                          [4, 4],
+                          [0, 4],
+                          [0, 0],
+                        ],
+                        [
+                          [1, 1],
+                          [1, 2],
+                          [2, 2],
+                          [2, 1],
+                          [1, 1],
+                        ],
+                      ],
+                      [
+                        [
+                          [6, 0],
+                          [8, 0],
+                          [8, 2],
+                          [6, 0],
+                        ],
+                      ],
+                    ],
+                  },
+                ],
+              },
+              { type: 'Point', coordinates: [] },
+            ],
+          },
+        },
+        {
+          type: 'Feature',
+          id: '7',
+          properties: null,
+          geometry: { type: 'Point', coordinates: [0, 0, 3] },
+        },
+        {
+          type: 'Feature',
+          id: 'geojson:0',
+          geometry: { type: 'GeometryCollection', geometries: [] },
+        },
+        {
+          type: 'Feature',
+          id: 'geojson:[7,0]',
+          geometry: { type: 'MultiLineString', coordinates: [] },
+        },
+      ],
+    });
+    properties.nested.platform[0] = 99;
+    expect(ignored).toBe(4);
+    expect(data.features[0].id).not.toBe('geojson:0');
+    expect(points[0].id).not.toBe('geojson:[7,0]');
+    expect(points).toMatchObject([
+      {
+        lng: 1,
+        lat: 1,
+        z: 0,
+        placement: { mode: 'clamp-to-terrain', heightPresent: false },
+        attributes: { name: 'station' },
+      },
+      { lng: 2, lat: 2, z: 0 },
+      { id: '7', lng: 0, lat: 0, z: 3 },
+    ]);
+    expect(pointComponents).toEqual([
+      { feature: 1, component: [0, 0] },
+      { feature: 1, component: [0, 1] },
+      { feature: 2, component: [] },
+    ]);
+    expect([...data.coordinates.slice(0, 6)]).toEqual([
+      170,
+      0,
+      NaN,
+      -178,
+      4,
+      0,
+    ]);
+    using globe = await createGlobeData({ wasm });
+    using source = globe.addSource({ id: 'district', type: 'vector' });
+    source.replaceGeometry(data, points);
+    expect(source.getFeature(7)).toMatchObject({
+      pointIds: [points[0].id, points[1].id],
+      properties: { name: 'station', nested: { platform: [1, 2] } },
+      paths: [
+        { kind: 'line', component: [1, 0, 0] },
+        { kind: 'line', component: [1, 0, 1] },
+        { kind: 'outer', component: [1, 1, 0] },
+        { kind: 'hole', component: [1, 1, 0] },
+        { kind: 'outer', component: [1, 1, 1] },
+      ],
+    });
+    expect(source.getFeature('7')).toMatchObject({
+      properties: {},
+      pointIds: ['7'],
+      paths: [],
+    });
+    expect(source.getPoint('7')).toMatchObject({ lng: 0, lat: 0, z: 3 });
+  }
+);
+
+it('preserves the displayed GeoJSON paths and points after cancellation, bad coordinates or duplicate IDs', async () => {
+  using globe = await createGlobeData();
+  using source = globe.addSource({ id: 'district', type: 'vector' });
+  const apply = async (value: unknown, signal: AbortSignal | undefined) => {
+    const { data, points } = await convertGeoJson(value, signal);
+    source.replaceGeometry(data, points);
+  };
+  const point = { type: 'Point', coordinates: [10, 20] };
+  await apply(
+    {
+      type: 'Feature',
+      id: 1,
+      geometry: {
+        type: 'GeometryCollection',
+        geometries: [
+          point,
+          {
+            type: 'LineString',
+            coordinates: [
+              [0, 0],
+              [1, 1],
+            ],
+          },
+        ],
+      },
+    },
+    undefined
+  );
+  const original = source.getFeature(1);
+  const id = original!.pointIds![0];
+  for (const bad of [
+    { type: 'Point', coordinates: [20, 91] },
+    { type: 'Point', coordinates: [1, 0, NaN] },
+    {
+      type: 'LineString',
+      coordinates: [
+        [0, 0],
+        [1, 1, '2'],
+      ],
+    },
+    {
+      type: 'Polygon',
+      coordinates: [
+        [
+          [1, 1],
+          [2, 1],
+          [2, 2],
+          [1, 2],
+        ],
+      ],
+    },
+    { type: 'FeatureCollection', features: [point] },
+    {
+      type: 'FeatureCollection',
+      features: Array(2).fill({ type: 'Feature', id: 'stop', geometry: point }),
+    },
+  ])
+    await expect(apply(bad, undefined)).rejects.toThrow();
+  const controller = new AbortController();
+  const conversion = apply(
+    {
+      type: 'LineString',
+      coordinates: Array.from({ length: 100_000 }, (_, i) => [i / 1000, 0]),
+    },
+    controller.signal
+  );
+  setTimeout(() => controller.abort(), 0);
+  await expect(conversion).rejects.toMatchObject({ name: 'AbortError' });
+  await expect(convertGeoJson(point, controller.signal)).rejects.toMatchObject({
+    name: 'AbortError',
+  });
+  expect(source.getGeometryState().revision).toBe(1);
+  expect(source.getFeature(1)).toEqual(original);
+  expect(source.getPoint(id)).toMatchObject({ lng: 10, lat: 20 });
+  expect((await convertGeoJson(point)).points).toMatchObject([
+    { lng: 10, lat: 20 },
+  ]);
 });

@@ -229,3 +229,51 @@ if (hit) {
   console.log(hit.footprintId, feature?.properties, feature?.originalId);
 }
 ```
+
+## Просмотр и фильтрация векторных тайлов
+
+`readMvtMetadata` читает TileJSON без загрузки тайлов. При смене сервиса отмените предыдущий запрос с помощью `controller.abort()`. Если `metadata.layers` отсутствует, сервис не предоставил список. Пустой список означает, что доступных слоёв нет. Диапазон масштаба каждого слоя ограничен диапазоном сервиса. Передайте `metadata` источнику, чтобы использовать настройки повторно.
+
+```ts
+import { readMvtMetadata } from 'globe-map';
+
+const controller = new AbortController();
+const metadata = await readMvtMetadata(tileJsonUrl, controller.signal);
+for (const [name, range] of metadata.layers ?? []) {
+  console.log(name, range.minZoom, range.maxZoom);
+}
+const source = data.addSource({ id: 'streets', type: 'mvt-xyz', metadata });
+```
+
+Чтобы отобразить железные дороги отдельно, исключите их из базовой карты. Толщина линии растёт линейно от 2 пикселей на уровне 10 до 6 на уровне 14. Вне интервала сохраняются граничные значения. Мосты проходят над дорогами, а тоннели под ними. С уровня 14 тоннели показаны штрихами.
+
+```ts
+const rail = ['in', ['get', 'class'], ['literal', ['rail', 'transit']]];
+basemap.setTheme({ layers: { transportation: {
+  filter: ['!', rail],
+  lineWidth: ['interpolate', ['linear'], ['zoom'], 10, 2, 14, 6],
+  bridgeFilter: ['==', ['get', 'brunnel'], 'bridge'],
+  tunnelFilter: ['==', ['get', 'brunnel'], 'tunnel'],
+} } });
+const trains = map.addLayer({
+  id: 'railways', type: 'line', source: osm, sourceLayer: 'transportation',
+  filter: rail, joinBy: ['name', 'class'],
+  paint: { lines: 'lines', color: '#606060', width: 2, dash: [4, 2] },
+});
+```
+
+Метод `setFeatureFilter` для слоя `line`, `fill` или `icons` меняет выборку без повторной загрузки тайлов. Передайте `null`, чтобы снять фильтр. При ошибке в выражении прежняя выборка сохраняется. `getDisplayedFeatureIds()` возвращает идентификаторы подходящих объектов нужного типа геометрии. Исходные объекты доступны через `getMvtFeatures`.
+
+Для отсутствующего атрибута `get` возвращает `null`. Оператор `coalesce` выбирает первое значение, отличное от `null`. `geometry-type` возвращает `point`, `line` или `polygon`, а `zoom` — текущий уровень масштаба. Сравнение не меняет типы. Проверяйте вхождение в массив `literal` с помощью `in`. Для логического И, ИЛИ и отрицания используйте `all`, `any` и `!`. (`==`, `!=`, `>`, `>=`, `<`, `<=`)
+
+`joinBy` соединяет совпадающие по атрибутам линии в точках без развилок, сохраняя шаг штрихов. Каждый путь из `getJoinedLines()` содержит упорядоченные `featureIds` и географические координаты `vertices`. Передайте их в `data.createLineLabelPath`, вызовите `setLineLabels` и освободите свою ссылку. Слой сохранит собственную ссылку. [MVT](../../globe-map/tests/mvt-inspector.html)
+
+## Высота и выделение зданий
+
+При смене направления анимация продолжается с видимой высоты. `getBuildingScale()` меняется от 0 на плане до 1 при полной высоте. Передайте `footprintId` из `pickBuilding` в `setBuildingHighlight`, чтобы выделить только этот контур в текущем виде. Для снятия выделения передайте `null`.
+
+```ts
+basemap.setBuildingMode('flat', { mode: 'feedback', durationMs: 500 });
+const building = basemap.pickBuilding(point);
+if (building) basemap.setBuildingHighlight(building.footprintId, '#ff9900');
+```

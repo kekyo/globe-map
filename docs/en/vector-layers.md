@@ -80,6 +80,37 @@ Use `setExtrusionScale` to scale heights for the entire layer and `setFeatureExt
 
 Call `district.replaceFeatures([])` to clear all features. To replace the points used for icons at the same time, pass the list of points as the second argument. List the corresponding point IDs in each feature's `pointIds`. Omitting the second argument keeps the current points. If the input contains an error such as a duplicate feature ID, the previous features and points remain in place.
 
+## Draw GeoJSON points, lines and polygons together
+
+GeoJSON describes coordinates and properties in JSON. Pass a parsed geometry, `Feature` or `FeatureCollection` to `convertGeoJson` to inspect the result before creating a map. This example adds a road and a stop to `district`. To display the stop, use an [icon layer](./points-and-icons.md) with the same source.
+
+```ts
+import { convertGeoJson } from 'globe-map';
+
+const controller = new AbortController();
+const result = await convertGeoJson({
+  type: 'Feature',
+  id: 'main',
+  properties: { name: 'Main Street' },
+  geometry: {
+    type: 'GeometryCollection',
+    geometries: [
+      { type: 'LineString', coordinates: [[-0.008, -0.002], [0.008, -0.002]] },
+      { type: 'Point', coordinates: [0, -0.002] },
+    ],
+  },
+}, controller.signal);
+district.replaceGeometry(result.data, result.points);
+```
+
+Specify longitude and latitude in degrees, followed by optional height in meters. Points without a height follow the terrain. The first polygon ring is the exterior and the remaining rings define holes such as courtyards. Repeat the first position at the end of each ring.
+
+Numeric `7` and string `'7'` are distinct IDs. Missing IDs are generated without conflicts. `district.getFeature('main')` returns the original properties, paths and point IDs. Points also carry string, numeric, boolean and `null` properties.
+
+`component` lists zero-based indices from outermost to innermost in a `GeometryCollection` or multipart geometry. Use `result.data.paths` for lines and rings and `result.pointComponents` in the order of `result.points` for points. The stop above has `component` `[1]`. `result.ignored` counts empty and `null` geometries.
+
+Call `controller.abort()` to cancel a large conversion. Leave the input unchanged during conversion. Cancellation, invalid coordinates and duplicate IDs leave the previous geometry and points in place.
+
 ## Update districts or coordinate arrays in batches
 
 If your data is organized by district, you can register each district as a group name paired with a list of features. This example registers `features` from above as the city center.

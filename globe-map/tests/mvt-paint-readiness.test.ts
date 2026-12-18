@@ -34,6 +34,27 @@ it('starts a second street tile in the same turn once the painter is ready', asy
   }
 });
 
+it('shares one painted image between views highlighting different footprints', async () => {
+  const paint = createMvtPaintCache(await createCore('scalar'));
+  const view = (footprintId: string) =>
+    paint(
+      new Map(),
+      mvtTheme({ buildingHighlight: { footprintId, color: '#ff9900' } }),
+      { z: 0, x: 0, y: 0 },
+      512,
+      5,
+      'extruded'
+    );
+  const first = await view('buildings/0/0/0/0/0');
+  const second = await view('buildings/0/0/0/0/10');
+  try {
+    expect(second.image).toBe(first.image);
+  } finally {
+    first.dispose();
+    second.dispose();
+  }
+});
+
 it('skips an abandoned paint and keeps a shared paint until its last viewer leaves', async () => {
   const paint = createMvtPaintCache(await createCore('scalar'));
   const theme = mvtTheme('light');

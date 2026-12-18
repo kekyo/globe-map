@@ -4,6 +4,8 @@
 // https://github.com/kekyo/globe-map
 
 import { geometryLimit, type CoordinateCore } from './core.ts';
+import { createValueStore } from './value-store.ts';
+import type { InterpolationOptions } from './interpolation-types.ts';
 import { pickShell } from './camera-ray.ts';
 import type { ScreenPoint } from './types.ts';
 import type { MvtAddress } from './mvt-decoding.ts';
@@ -31,7 +33,7 @@ import type { MvtMetadata } from './mvt-metadata.ts';
 import type { MvtViewController } from './mvt-source.ts';
 import { createMvtDetailQueue } from './mvt-queue.ts';
 import type { MvtTileData } from './mvt-decoding.ts';
-import { mvtLayerFilter, mvtTheme } from './mvt-theme.ts';
+import { mvtBuildingHighlight, mvtLayerFilter, mvtTheme } from './mvt-theme.ts';
 import { resolveLabelLayout } from './label-layout.ts';
 import type { LabelLayout } from './icon-types.ts';
 import { tileKey } from './mesh.ts';
@@ -40,6 +42,8 @@ import {
   createVectorCollection,
   sharedVectorPart,
 } from './vector-collection.ts';
+import { selectedMvtFootprint } from './mvt-footprint-selection.ts';
+import { createVectorDisplay } from './vector-display.ts';
 import { createExtrusionDisplay } from './extrusion-display.ts';
 import { vectorPaint } from './vector-paint.ts';
 import type { RasterPlacement } from './height.ts';
@@ -62,12 +66,19 @@ export const createMvtBasemap = (
   gl: WebGL2RenderingContext,
   changed: (selection: boolean) => void,
   failed: (error: Error) => void,
-  lastPointerInput: () => number
+  lastPointerInput: () => number,
+  clock: number
 ) => {
   let theme = mvtTheme(options.theme ?? 'light'),
     accepts = mvtLayerFilter(options.filter ?? null);
+  let highlight = theme.buildingHighlight;
   let layout = resolveLabelLayout(options.labelLayout ?? {}, 'fixed');
   let buildingMode = mvtBuildingMode(options.buildingMode ?? 'extruded');
+  let targetMode = buildingMode;
+  let scale = buildingMode === 'flat' ? 0 : 1;
+  let transition: ReturnType<typeof createValueStore> | undefined;
+  let queuedRise:
+    { time: number; interpolation: InterpolationOptions } | undefined;
   const fallback = options.fallbackHeightMeters ?? 0;
   const heightMode = options.fallbackHeightMode ?? 'fixed';
   if (heightMode !== 'fixed' && heightMode !== 'density')
@@ -77,9 +88,11 @@ export const createMvtBasemap = (
       'Expected a nonnegative fallback building height in metres.'
     );
   const buildings = createVectorCollection(core);
+  const footprint = createVectorCollection(core);
   type Blocks = Awaited<ReturnType<MvtViewController['paint']>>['buildings'];
   type SurfaceTile = MvtResidentTile & {
     buildings: Blocks;
+    footprints: ReadonlyMap<string, Uint32Array>;
     captions: readonly MvtCaption[];
     users: number;
     release: () => void;
@@ -233,6 +246,7 @@ export const createMvtBasemap = (
                 release: painted.dispose,
                 captions,
                 buildings: painted.buildings,
+                footprints: painted.footprints,
                 key: tileKey(parent),
                 counts: new Map(
                   [...painted.layers].map(([name, data]) => [
@@ -281,6 +295,15 @@ export const createMvtBasemap = (
     // actual edits by listeners invalidate the frame in progress.
     controller.publishResident();
   });
+  const repaintBuildings = () => {
+    if (!resident.length) {
+      invalidate();
+      return;
+    }
+    presented = false;
+    raster.repaint();
+    controller.refresh();
+  };
   const invalidate = () => {
     selected = presented = false;
     setResident([]);
@@ -290,8 +313,34 @@ export const createMvtBasemap = (
     changed(true);
   };
   return {
-    hasBuildings: () => activeBlocks.size !== 0,
-    pendingLabels: () => labels?.pending() ?? false,
+    hasBuildings: () =>
+      activeBlocks.size !== 0 || footprint.state().featureCount > 0,
+    pendingLabels: () =>
+      !!queuedRise || !!transition?.moving() || !!labels?.pending(),
+    advance: (time: number) => {
+      if (!transition) return;
+      if (queuedRise) {
+        if (raster.repainting()) return;
+        // The height clock starts at the first frame with the new roof geometry.
+        transition.apply(
+          [{ value: 1, interpolation: queuedRise.interpolation }],
+          Math.max(time, queuedRise.time),
+          undefined
+        );
+        queuedRise = undefined;
+        return;
+      }
+      transition.advance(time);
+      scale = transition.current()[0];
+      if (
+        !transition.moving() &&
+        targetMode === 'flat' &&
+        buildingMode !== 'flat'
+      ) {
+        buildingMode = 'flat';
+        repaintBuildings();
+      }
+    },
     detailDisplay: (
       placement: () => RasterPlacement,
       terrain: Terrain,
@@ -305,15 +354,59 @@ export const createMvtBasemap = (
         gl,
         buildings,
         { heightProperty: 'top', baseProperty: 'base', tintProperty: 'tint' },
-        () => 1,
+        () => scale,
         (group) =>
           vectorPaint('fill', { color: theme.style(group, {}).fillColor }),
         placement,
         terrain,
         sharing,
         () => scales,
-        (group) => theme.buildingPalette(group).rgb
+        {
+          palette: (group) => theme.buildingPalette(group).rgb,
+          highlight: () => highlight,
+        }
       );
+      const overlay = createVectorDisplay(
+        core,
+        gl,
+        footprint,
+        'fill',
+        () => vectorPaint('fill', { color: highlight!.color }),
+        placement,
+        terrain,
+        sharing
+      );
+      let lastSelection: Parameters<typeof overlay.select> | undefined;
+      let flatId: string | undefined, flatTile: SurfaceTile | undefined;
+      let checkedTiles: typeof resident | undefined;
+      const updateFootprint = (id: string | undefined) => {
+        if (id === flatId && (!id || checkedTiles === resident)) return;
+        checkedTiles = id ? resident : undefined;
+        // Loading a neighbor leaves the current fill and its GPU packets valid.
+        if (id === flatId && flatTile && resident.includes(flatTile)) return;
+        if (flatTile) footprint.replace([], () => {});
+        flatTile = undefined;
+        flatId = id;
+        if (!id) return;
+        for (const tile of resident) {
+          const part = selectedMvtFootprint(tile, id);
+          if (!part) continue;
+          try {
+            footprint.replace([part], () => {});
+          } catch (error) {
+            if (!(error instanceof Error && error.cause === geometryLimit))
+              throw error;
+            // As with optional roofs, keep the underlying map drawable and
+            // retry when the camera or the set of resident tiles changes.
+            return;
+          }
+          flatTile = tile;
+          // A selection-only frame skips tile selection. A newly created
+          // constant-height surface still needs the current camera settings.
+          if (lastSelection) overlay.select(...lastSelection);
+          return;
+        }
+      };
       const project = createMvtBuildingProjection();
       let previousFrame: Float32Array | undefined;
       let previousCandidates: typeof candidates | undefined;
@@ -368,6 +461,12 @@ export const createMvtBasemap = (
       };
       return {
         ...solids,
+        select: (...args: Parameters<typeof solids.select>) => {
+          lastSelection = args;
+          if (!flatTile) checkedTiles = undefined;
+          solids.select(...args);
+          overlay.select(...args);
+        },
         labelPlacements: () => labels?.placements() ?? [],
         prepare: (
           camera: Camera,
@@ -445,9 +544,17 @@ export const createMvtBasemap = (
               ranked = chosen = chosen.slice(0, Math.floor(chosen.length / 2));
             }
           }
+          // A flat building, or one below the detail budget, has no mesh to
+          // tint. Drape only its painted ring on the same surface as the map.
+          const id = highlight?.footprintId;
+          updateFootprint(
+            id && !buildings.owner(id)?.hasFeature(id) ? id : undefined
+          );
+          overlay.prepare(camera, ground);
           view = camera;
         },
         render: (...args: Parameters<typeof solids.render>) => {
+          overlay.render(...args);
           solids.render(...args);
           drawn = {
             frame: args[0].values(0, 41).slice(),
@@ -465,7 +572,7 @@ export const createMvtBasemap = (
           moving: boolean
         ) => {
           if (view)
-            labels?.render(
+            return labels?.render(
               view,
               frame,
               resident,
@@ -486,13 +593,17 @@ export const createMvtBasemap = (
                         : undefined
                     )
                 : false,
-              moving || raster.source.getState().loading
+              moving || raster.source.getState().loading,
+              true
             );
         },
         dispose: () => {
           labels?.lose();
           cover = undefined;
           solids.dispose();
+          overlay.dispose();
+          updateFootprint(undefined);
+          lastSelection = undefined;
           updateBuildings([]);
           previousCandidates = undefined;
           ranked = chosen = [];
@@ -514,17 +625,94 @@ export const createMvtBasemap = (
     },
     controls: {
       pickBuilding: (point: ScreenPoint) => pick?.(point),
-      setBuildingMode: (value: MvtBuildingMode) => {
-        if (buildingMode === value) return;
-        buildingMode = mvtBuildingMode(value);
-        invalidate();
+      getBuildingScale: () => scale,
+      setBuildingMode: (
+        value: MvtBuildingMode,
+        interpolation: InterpolationOptions | undefined,
+        time: number
+      ) => {
+        const next = mvtBuildingMode(value);
+        if (next === targetMode && !queuedRise && !transition?.moving()) return;
+        // A slow frame can leave a gap between the displayed pose and the
+        // command timestamp. Reverse from that pose, not an unseen future sample.
+        const replacement = createValueStore(
+          core,
+          clock,
+          [scale],
+          [[0, 1]],
+          [0],
+          [0]
+        );
+        let rise: typeof queuedRise;
+        try {
+          replacement.apply(
+            [
+              {
+                value: next === 'extruded' ? 1 : 0,
+                interpolation: interpolation ?? null,
+              },
+            ],
+            time,
+            undefined
+          );
+          if (
+            next === 'extruded' &&
+            replacement.moving() &&
+            (buildingMode === 'flat' || queuedRise) &&
+            resident.length
+          ) {
+            // Preserve the validated options, independent of subsequent caller edits.
+            rise = {
+              time,
+              interpolation: replacement.read(undefined)[0].configuration!,
+            };
+            replacement.apply(
+              [{ value: 0, interpolation: null }],
+              time,
+              undefined
+            );
+          }
+        } catch (error) {
+          replacement.dispose();
+          throw error;
+        }
+        transition?.dispose();
+        transition = replacement;
+        queuedRise = rise;
+        scale = transition.current()[0];
+        targetMode = next;
+        // Keep the extrusions alive throughout the descent, including a reversal.
+        const mode = transition.moving() ? 'extruded' : next;
+        if (buildingMode !== mode) {
+          buildingMode = mode;
+          repaintBuildings();
+        } else changed(false);
+      },
+      setBuildingHighlight: (footprintId: string | null, color = '#ffb020') => {
+        const next =
+          footprintId === null
+            ? undefined
+            : mvtBuildingHighlight(footprintId, color);
+        if (
+          next?.footprintId === highlight?.footprintId &&
+          next?.color === highlight?.color
+        )
+          return;
+        highlight = next;
+        changed(false);
       },
       setLabelLayout: (value: LabelLayout) => {
         layout = resolveLabelLayout(value, 'fixed');
         changed(false);
       },
       setTheme: (value: MvtTheme) => {
-        theme = mvtTheme(value);
+        const next = mvtTheme(value);
+        highlight = next.buildingHighlight;
+        if (theme.key === next.key) {
+          changed(false);
+          return;
+        }
+        theme = next;
         invalidate();
       },
       setFilter: (value: MvtLayerFilter | null) => {
@@ -561,6 +749,7 @@ export const createMvtBasemap = (
         },
       }),
     dispose: () => {
+      transition?.dispose();
       unsubscribe();
       setResident([]);
       pick = undefined;
@@ -568,6 +757,7 @@ export const createMvtBasemap = (
       budget.reserve(0);
       raster.dispose();
       buildings.dispose();
+      footprint.dispose();
     },
   };
 };

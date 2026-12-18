@@ -8,6 +8,13 @@
 
 | Что нужно сделать | API для вызова | Как использовать |
 | --- | --- | --- |
+| Узнать состав слоёв до открытия карты | `readMvtMetadata` | [Векторные тайлы](./sources-and-layers.md) |
+| Загрузить высоты для текущей области | `map.createTerrainProvider` | [Рельеф](./terrain-and-heights.md) |
+| Импортировать объекты GeoJSON | `convertGeoJson`, `source.replaceGeometry` | [Векторы](./vector-layers.md) |
+| Отфильтровать объекты и соединить линии | `setFeatureFilter`, `getDisplayedFeatureIds`, `getJoinedLines` | [Векторные тайлы](./sources-and-layers.md) |
+| Выбрать значки и подписи | `map.setSymbolLayout`, `map.pickSymbol` | [Точки и значки](./points-and-icons.md) |
+| Изменить высоту и цвет зданий | `setBuildingMode`, `getBuildingScale`, `setBuildingHighlight` | [Векторные тайлы](./sources-and-layers.md) |
+| Измерить число вызовов отрисовки и время GPU | `view.startGpuMeasurement`, `view.resources` | [Отрисовка](./rendering.md) |
 | Отображение источников наложения тайлов карты | `data.addSource`, `map.addLayer`, `map.getAttributions` | [Источники и слои](./sources-and-layers.md) |
 | Обновление координат и атрибутов точки, а также изменение её иконки | Методы `updateMany`, `observePoint` источника точек и `setFeatureStyles` слоя иконок | [Точки и иконки](./points-and-icons.md) |
 | Отрисовка дорог и зданий, чтение атрибутов при клике | Методы `replaceFeatures` векторного источника, `pickExtrusion` слоя и `pickBuilding` тайловой карты | [Свои географические объекты](./vector-layers.md) · [Географические объекты в распространённых тайлах](./sources-and-layers.md#просмотр-атрибутов-загруженных-объектов) |

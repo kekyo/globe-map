@@ -474,7 +474,12 @@ export const createRasterDisplay = (
           source = images.packetSource(),
           core = camera.core;
         if (binding !== source) {
+          // A basemap may swap its bitmap cache while the first tiles
+          // are still fading in. Never restart from transparent over
+          // previously drawn ground, or the map and footprint hits disappear.
+          const covered = basemap && desired.size > 0;
           clearPackets();
+          coverNewGround = covered;
           binding = source;
         }
         if (!owner) {

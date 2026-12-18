@@ -68,7 +68,43 @@ The first value in the console is the input of 900 m. The second is the displaye
 
 ## Load elevations from tiles
 
-For large areas, use the current view to determine which tiles your app needs to fetch. The OSM example uses `map.getSurfaceTileRequests(...)` to choose tiles that cover the screen and loads tiles near the summit first. Each tile is a Terrarium PNG with elevation encoded in each pixel's RGB channels. Use `map.getTerrainTileRequests(...)` to account for the height range of registered terrain when choosing elevation tiles. See the [terrain code in the OSM example](../../examples/osm/mountain-terrain.ts) and the [elevation data it uses (in Japanese)](../../examples/osm/data/README_ja.md).
+Pass the coverage area and a tile loader to `map.createTerrainProvider(...)`. As the camera moves, the map selects the tiles it needs and updates the terrain. The [OSM example](../../examples/osm/mountain-terrain.ts) loads the area around the selected summit first. Each pixel in a Terrarium PNG stores an elevation. See the [elevation data (in Japanese)](../../examples/osm/data/README_ja.md).
+
+This example fetches tiles from `/terrain/` on the same server. `z` is the zoom level, `x` counts columns from the west, and `y` counts rows from the north. Set `minimumMeters` and `maximumMeters` to the lower and upper bounds of uncorrected elevations, including areas you haven't loaded yet.
+
+```ts
+const terrain = map.createTerrainProvider({
+  sourceId: 'mountains',
+  tilingScheme: 'web-mercator',
+  tileSize: 256,
+  sampleLocation: 'cell-centers',
+  minZoom: 0,
+  maxZoom: 8,
+  bounds: { west: -180, east: 180, north: 85.05, south: -85.05 },
+  minimumMeters: -12000,
+  maximumMeters: 10000,
+  verticalReference: 'sphere',
+  encoding: 'terrarium',
+  load: async ({ z, x, y }, signal) => {
+    const response = await fetch(`/terrain/${z}/${x}/${y}.png`, { signal });
+    if (response.status === 204 || response.status === 404) return null;
+    if (!response.ok) throw new Error(`Elevation HTTP ${response.status}`);
+    return new Uint8Array(await response.arrayBuffer());
+  },
+});
+const stop = terrain.observeState().subscribe(() => {
+  const { loading, ready, noData, failed, error } = terrain.getState();
+  console.log({ loading, ready, noData, failed, error });
+});
+```
+
+Pass the `signal` received by `load` to `fetch` so the map can cancel obsolete requests. Return `null` for missing data and throw an error if the request fails. The `noData` count includes tiles with no valid pixels.
+
+After a network failure, call `terrain.retry()` to reload the current area. The map keeps using available elevations. If reporting a result failed, retrying submits that result again. `terrain.getState().limited` is `true` when tile or memory limits affect coverage or resolution.
+
+Other values for `encoding` include `terrain-rgb`, `gsi-png` and `gsi-txt`. If the input `verticalReference` differs from the map's, supply a correction model as described below, for example `correction: { model, toReference: 'sphere' }`. Set `toReference` to the map's reference. The map corrects heights before filling edges from adjacent tiles.
+
+Call `stop()` to unsubscribe and `terrain.release()` to remove the terrain. Selecting other terrain or closing the map also stops acquisition. To select tiles yourself, use `map.getSurfaceTileRequests(...)` or `map.getTerrainTileRequests(...)` to account for the height range of registered terrain.
 
 `data.heightGrids` provides `createPng` to read downloaded PNGs and `createTxt` and `createJson` to read elevation data in text or JSON. You can convert grids to a common reference surface and fill gaps at tile boundaries before passing them to the map with `registerTerrain`. To manage download requests and retries per tile, keep track of their status with `createAcquisition` and update the set of required tiles with `map.updateTerrainAcquisition`. Your app handles network requests. See the [public grid types](../../globe-map/src/height-grid-factory-types.ts).
 
