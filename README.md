@@ -202,6 +202,13 @@ globe-map builds on [maplibre-gl-layers](https://github.com/kekyo/maplibre-gl-la
 
 ## History
 
+- 0.7.0
+  - Added `map.createTerrainProvider` to [load elevation tiles](./docs/en/terrain-and-heights.md#load-elevations-from-tiles) as the camera moves.
+  - Added `convertGeoJson` to [import GeoJSON points, lines, and polygons](./docs/en/vector-layers.md#draw-geojson-points-lines-and-polygons-together) for icon and vector layers.
+  - Added `readMvtMetadata` to inspect available layers and zoom ranges before downloading vector tiles. You can now [filter features by layer](./docs/en/sources-and-layers.md#inspect-and-filter-vector-tiles) and use `joinBy` to connect lines across tile boundaries for continuous dashes and labels.
+  - Use `map.setSymbolLayout` to [prioritize icons and labels across layers](./docs/en/points-and-icons.md#pick-icons-and-labels). `map.pickSymbol` returns the topmost visible icon or label at a screen position.
+  - Added [animated transitions between flat and 3D buildings](./docs/en/sources-and-layers.md#building-height-and-selection). In either mode, `setBuildingHighlight` highlights a single footprint without repainting tiles. Click or tap a building in the [OpenStreetMap demo](https://kekyo.github.io/globe-map/osm/) to highlight it and inspect its attributes.
+  - Extended [`globe-map/benchmark`](./docs/en/rendering.md#measure-draw-commands-and-gpu-time) to report draw call counts, texture capacity, and GPU time where supported.
 - 0.6.0
   - Expanded [touch controls](./docs/en/view-and-controls.md#touch-gestures) in `attachPointerControls` and React's `GlobeView`. Drag with one finger to pan, pinch to zoom, or slide two fingers up or down to tilt.
   - Added two-finger rotation. To prevent accidental turns while pinching, the map ignores the first 15° of a twist by default. Set `touch.rotationThreshold` to change this angle.
