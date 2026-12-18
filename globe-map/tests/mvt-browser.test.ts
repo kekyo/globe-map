@@ -509,8 +509,9 @@ it.each([
       : await original(url,init);
     const source=map.data.addSource({id:'station',type:'mvt-xyz',workerCount:${workers},urlTemplate:'/concourse/{z}/{x}/{y}',maxZoom:14});
     const ready=new Promise(done=>{const off=map.on('idle',()=>{off();done();});});
+    const theme={background:'#101010',layers:{buildings:{fillColor:'#ff0000'}}};
     const layer=map.addLayer({id:'map',source,type:'mvt',buildingMode:'${mode}',fallbackHeightMeters:${height},
-      filter:{include:['buildings']},tileFadeDurationMs:0,theme:{background:'#101010',layers:{buildings:{fillColor:'#ff0000'}}}});
+      filter:{include:['buildings']},tileFadeDurationMs:0,theme});
     await ready;
     const points=[[2048,2048],[2288,2268],[2048,2118]].map(([x,y])=>map.project(ll(x,y)));
     const [a,b]=points.map(p=>layer.pickBuilding(p)?.footprintId);
@@ -536,6 +537,8 @@ it.each([
         layer.setBuildingHighlight(a,'#00ff00');
         layer.setBuildingHighlight(null);
       }));
+      frames.push(await frame(()=>layer.setTheme({...theme,buildingHighlight:{footprintId:a,color:'#0000ff'}})));
+      frames.push(await frame(()=>layer.setTheme(theme)));
       return {frames,loads,jobs,error:document.querySelector('canvas').getContext('webgl2').getError()};
     } finally {Worker.prototype.postMessage=send;unsubscribe();}
   }`);
@@ -543,6 +546,8 @@ it.each([
       ['green', 'red', 'ground'],
       ['red', 'green', 'ground'],
       ['red', 'blue', 'ground'],
+      ['red', 'red', 'ground'],
+      ['blue', 'red', 'ground'],
       ['red', 'red', 'ground'],
     ]);
     expect(result.loads).toBe(0);
