@@ -491,6 +491,66 @@ it('publishes inspected features at completion and honors TileJSON inventory and
   expect(result.completed).not.toContain(0);
 });
 
+it.each([
+  { mode: 'extruded', height: 80, workers: 1 },
+  { mode: 'flat', height: 80, workers: 0 },
+  { mode: 'extruded', height: 0, workers: 1 },
+])(
+  'highlights only the chosen $mode footprint on the next frame with $height m fallback',
+  async ({ mode, height, workers }) => {
+    const evaluate = await openMvtBrowser();
+    const bytes = Array.from(stationTile(2048, 2048));
+    const result = await evaluate(`async () => {
+    const ll=(x,y)=>({lng:(8192+x/4096)/16384*360-180,lat:Math.atan(Math.sinh(Math.PI*(1-2*(8192+y/4096)/16384)))*180/Math.PI});
+    const map=await harness.mount({view:{...ll(2048,2048),z:1100,bearing:0,pitch:0},lighting:{mode:'none'}});
+    const original=window.fetch.bind(window);
+    window.fetch=async (url,init)=>String(url).includes('/concourse/')
+      ? new Response(String(url).endsWith('/14/8192/8192')?Uint8Array.from(${JSON.stringify(bytes)}):new Uint8Array())
+      : await original(url,init);
+    const source=map.data.addSource({id:'station',type:'mvt-xyz',workerCount:${workers},urlTemplate:'/concourse/{z}/{x}/{y}',maxZoom:14});
+    const ready=new Promise(done=>{const off=map.on('idle',()=>{off();done();});});
+    const layer=map.addLayer({id:'map',source,type:'mvt',buildingMode:'${mode}',fallbackHeightMeters:${height},
+      filter:{include:['buildings']},tileFadeDurationMs:0,theme:{background:'#101010',layers:{buildings:{fillColor:'#ff0000'}}}});
+    await ready;
+    const points=[[2048,2048],[2288,2268],[2048,2118]].map(([x,y])=>map.project(ll(x,y)));
+    const [a,b]=points.map(p=>layer.pickBuilding(p)?.footprintId);
+    let loads=0,jobs=0;
+    const unsubscribe=source.observeState().subscribe(()=>{if(source.getState().loading)loads++;});
+    const send=Worker.prototype.postMessage;
+    Worker.prototype.postMessage=function(...args){jobs++;return send.apply(this,args);};
+    const frame=action=>new Promise(done=>{
+      const off=map.on('render',()=>{
+        off();
+        const colors=harness.sample(points.map(p=>[p.x,p.y])).map(([r,g,b])=>
+          g>120&&g>r*2?'green':b>120&&b>r*2?'blue':r>120?'red':'ground');
+        done(colors);
+      });
+      action();
+    });
+    try {
+      const frames=[];
+      frames.push(await frame(()=>layer.setBuildingHighlight(a,'#00ff00')));
+      frames.push(await frame(()=>layer.setBuildingHighlight(b,'#00ff00')));
+      frames.push(await frame(()=>layer.setBuildingHighlight(b,'#0000ff')));
+      frames.push(await frame(()=>{
+        layer.setBuildingHighlight(a,'#00ff00');
+        layer.setBuildingHighlight(null);
+      }));
+      return {frames,loads,jobs,error:document.querySelector('canvas').getContext('webgl2').getError()};
+    } finally {Worker.prototype.postMessage=send;unsubscribe();}
+  }`);
+    expect(result.frames).toEqual([
+      ['green', 'red', 'ground'],
+      ['red', 'green', 'ground'],
+      ['red', 'blue', 'ground'],
+      ['red', 'red', 'ground'],
+    ]);
+    expect(result.loads).toBe(0);
+    expect(result.jobs).toBe(0);
+    expect(result.error).toBe(0);
+  }
+);
+
 it('draws measured roofs and walls above their footprints and applies a fallback only to unmeasured buildings', async () => {
   const evaluate = await openMvtBrowser();
   const result = await evaluate(`async () => {

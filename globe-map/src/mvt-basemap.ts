@@ -33,7 +33,7 @@ import type { MvtMetadata } from './mvt-metadata.ts';
 import type { MvtViewController } from './mvt-source.ts';
 import { createMvtDetailQueue } from './mvt-queue.ts';
 import type { MvtTileData } from './mvt-decoding.ts';
-import { mvtLayerFilter, mvtTheme } from './mvt-theme.ts';
+import { mvtBuildingHighlight, mvtLayerFilter, mvtTheme } from './mvt-theme.ts';
 import { resolveLabelLayout } from './label-layout.ts';
 import type { LabelLayout } from './icon-types.ts';
 import { tileKey } from './mesh.ts';
@@ -42,6 +42,8 @@ import {
   createVectorCollection,
   sharedVectorPart,
 } from './vector-collection.ts';
+import { selectedMvtFootprint } from './mvt-footprint-selection.ts';
+import { createVectorDisplay } from './vector-display.ts';
 import { createExtrusionDisplay } from './extrusion-display.ts';
 import { vectorPaint } from './vector-paint.ts';
 import type { RasterPlacement } from './height.ts';
@@ -69,6 +71,7 @@ export const createMvtBasemap = (
 ) => {
   let theme = mvtTheme(options.theme ?? 'light'),
     accepts = mvtLayerFilter(options.filter ?? null);
+  let highlight = theme.buildingHighlight;
   let layout = resolveLabelLayout(options.labelLayout ?? {}, 'fixed');
   let buildingMode = mvtBuildingMode(options.buildingMode ?? 'extruded');
   let targetMode = buildingMode;
@@ -85,9 +88,11 @@ export const createMvtBasemap = (
       'Expected a nonnegative fallback building height in metres.'
     );
   const buildings = createVectorCollection(core);
+  const footprint = createVectorCollection(core);
   type Blocks = Awaited<ReturnType<MvtViewController['paint']>>['buildings'];
   type SurfaceTile = MvtResidentTile & {
     buildings: Blocks;
+    footprints: ReadonlyMap<string, Uint32Array>;
     captions: readonly MvtCaption[];
     users: number;
     release: () => void;
@@ -241,6 +246,7 @@ export const createMvtBasemap = (
                 release: painted.dispose,
                 captions,
                 buildings: painted.buildings,
+                footprints: painted.footprints,
                 key: tileKey(parent),
                 counts: new Map(
                   [...painted.layers].map(([name, data]) => [
@@ -307,7 +313,8 @@ export const createMvtBasemap = (
     changed(true);
   };
   return {
-    hasBuildings: () => activeBlocks.size !== 0,
+    hasBuildings: () =>
+      activeBlocks.size !== 0 || footprint.state().featureCount > 0,
     pendingLabels: () =>
       !!queuedRise || !!transition?.moving() || !!labels?.pending(),
     advance: (time: number) => {
@@ -354,8 +361,23 @@ export const createMvtBasemap = (
         terrain,
         sharing,
         () => scales,
-        (group) => theme.buildingPalette(group).rgb
+        {
+          palette: (group) => theme.buildingPalette(group).rgb,
+          highlight: () => highlight,
+        }
       );
+      const overlay = createVectorDisplay(
+        core,
+        gl,
+        footprint,
+        'fill',
+        () => vectorPaint('fill', { color: highlight!.color }),
+        placement,
+        terrain,
+        sharing
+      );
+      let lastSelection: Parameters<typeof overlay.select> | undefined;
+      let flatId: string | undefined, flatTiles: typeof resident | undefined;
       const project = createMvtBuildingProjection();
       let previousFrame: Float32Array | undefined;
       let previousCandidates: typeof candidates | undefined;
@@ -410,6 +432,11 @@ export const createMvtBasemap = (
       };
       return {
         ...solids,
+        select: (...args: Parameters<typeof solids.select>) => {
+          lastSelection = args;
+          solids.select(...args);
+          overlay.select(...args);
+        },
         labelPlacements: () => labels?.placements() ?? [],
         prepare: (
           camera: Camera,
@@ -487,9 +514,25 @@ export const createMvtBasemap = (
               ranked = chosen = chosen.slice(0, Math.floor(chosen.length / 2));
             }
           }
+          // A flat building, or one below the detail budget, has no mesh to
+          // tint. Drape only its painted ring on the same surface as the map.
+          const id = highlight?.footprintId;
+          const next =
+            id && !buildings.owner(id)?.hasFeature(id) ? id : undefined;
+          if (next !== flatId || (next && flatTiles !== resident)) {
+            const part = next && selectedMvtFootprint(resident, next);
+            footprint.replace(part ? [part] : [], () => {});
+            flatId = next;
+            flatTiles = next ? resident : undefined;
+            // A selection-only frame skips tile selection. A newly created
+            // constant-height surface still needs the current camera settings.
+            if (part && lastSelection) overlay.select(...lastSelection);
+          }
+          overlay.prepare(camera, ground);
           view = camera;
         },
         render: (...args: Parameters<typeof solids.render>) => {
+          overlay.render(...args);
           solids.render(...args);
           drawn = {
             frame: args[0].values(0, 41).slice(),
@@ -536,6 +579,9 @@ export const createMvtBasemap = (
           labels?.lose();
           cover = undefined;
           solids.dispose();
+          overlay.dispose();
+          if (flatId) footprint.replace([], () => {});
+          flatId = flatTiles = lastSelection = undefined;
           updateBuildings([]);
           previousCandidates = undefined;
           ranked = chosen = [];
@@ -621,21 +667,30 @@ export const createMvtBasemap = (
         } else changed(false);
       },
       setBuildingHighlight: (footprintId: string | null, color = '#ffb020') => {
-        const next = mvtTheme({
-          ...theme.source,
-          buildingHighlight:
-            footprintId === null ? undefined : { footprintId, color },
-        });
-        if (next.key === theme.key) return;
-        theme = next;
-        repaintBuildings();
+        const next =
+          footprintId === null
+            ? undefined
+            : mvtBuildingHighlight(footprintId, color);
+        if (
+          next?.footprintId === highlight?.footprintId &&
+          next?.color === highlight?.color
+        )
+          return;
+        highlight = next;
+        changed(false);
       },
       setLabelLayout: (value: LabelLayout) => {
         layout = resolveLabelLayout(value, 'fixed');
         changed(false);
       },
       setTheme: (value: MvtTheme) => {
-        theme = mvtTheme(value);
+        const next = mvtTheme(value);
+        highlight = next.buildingHighlight;
+        if (theme.key === next.key) {
+          changed(false);
+          return;
+        }
+        theme = next;
         invalidate();
       },
       setFilter: (value: MvtLayerFilter | null) => {
@@ -680,6 +735,7 @@ export const createMvtBasemap = (
       budget.reserve(0);
       raster.dispose();
       buildings.dispose();
+      footprint.dispose();
     },
   };
 };

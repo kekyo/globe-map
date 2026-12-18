@@ -222,8 +222,7 @@ export const indexMvtBuildings = (
   ) => VectorGeometryPart = (part) => part,
   mode: MvtFallbackHeightMode = 'fixed',
   accepts: (properties: Readonly<Record<string, unknown>>) => boolean = () =>
-    true,
-  highlighted: string | undefined = undefined
+    true
 ) => {
   const { data, group } = tile.part;
   const space = data.space!;
@@ -334,10 +333,7 @@ export const indexMvtBuildings = (
             index,
             mvtBuildingHit(group, original[path.feature].id, path)
           );
-          const tint =
-            hit.footprintId === highlighted
-              ? 10
-              : (footprints.tints?.[index] ?? 0);
+          const tint = footprints.tints?.[index] ?? 0;
           const { roofMeters: top, baseMeters: base } = hit.height!;
           sources.set(hit.footprintId, hit);
           features.push({
