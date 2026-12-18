@@ -539,16 +539,19 @@ it('draws measured roofs and walls above their footprints and applies a fallback
       const p=map.project(ll(x,2048));return [p.x,p.y];
     })).map(([r,g,b])=>r>90 && r>3*g && r>3*b);
     const flatHit=layer.pickBuilding(center), outside=layer.pickBuilding(map.project(ll(1300,2048)));
-    layer.setState({opacity:0});const transparent=layer.pickBuilding(center);layer.setState({opacity:1});
+    layer.setState({opacity:0});const transparent=layer.pickBuilding(center);layer.setState({opacity:1});await idle();
     const color=()=>harness.sample([[center.x,center.y]])[0].slice(0,3);
+    const selection=new Set();
+    const stop=map.on('render',()=>selection.add(layer.pickBuilding(center)?.footprintId));
     layer.setBuildingHighlight(flatHit.footprintId,'#00ff00');await idle();const green=color();
     layer.setBuildingMode('extruded');await idle();const raised=color();
-    layer.setBuildingHighlight(null);await idle();const restored=sample();
+    layer.setBuildingHighlight(null);await idle();const restored=sample();stop();
     const [id]=source.getFeatureIds('buildings',0,1);const properties=source.getFeature('buildings',id).properties;
     layer.setFilter({exclude:['building','buildings']});await idle();const excluded=sample();
     let invalid=false;try{map.addLayer({...options,id:'bad',fallbackHeightMeters:-1});}catch{invalid=true;}
-    return {green,raised,hits,detail,flatHit,outside,transparent,standard,withFallback,flat,footprints,restored,properties,excluded,invalid,reads,translucentPasses,opaquePasses};
+    return {selection:[...selection],green,raised,hits,detail,flatHit,outside,transparent,standard,withFallback,flat,footprints,restored,properties,excluded,invalid,reads,translucentPasses,opaquePasses};
   }`);
+  expect(result.selection).toEqual([result.flatHit.footprintId]);
   for (const [r, g, b] of [result.green, result.raised]) {
     expect(g).toBeGreaterThan(90);
     expect(r + b).toBeLessThan(g);
@@ -2404,7 +2407,7 @@ it('keeps a selected roof pickable through an animated reversal on video', async
       const center=String(url).endsWith('/14/8192/8192');if(center)reads++;return new Response(center?bytes:new Uint8Array());};
     const source=map.data.addSource({id:'scene',type:'mvt-xyz',urlTemplate:'/scene/{z}/{x}/{y}',maxZoom:14});
     const style={fillColor:'#ff1010'},theme={background:'#112233',layers:{building:style,buildings:style}};
-    const options={id:'map',type:'mvt',source,theme,tileFadeDurationMs:0,filter:{include:['building','buildings']}};
+    const options={id:'map',type:'mvt',source,theme,tileFadeDurationMs:300,filter:{include:['building','buildings']}};
     const idle=()=>new Promise(r=>{const off=map.on('idle',()=>{off();r();});});
 
  const layer=map.addLayer(options);
@@ -2428,7 +2431,21 @@ it('keeps a selected roof pickable through an animated reversal on video', async
    });
    layer.setBuildingMode('flat',animation,start);
    await done;off();
-   return values;
+   const cycles=[];
+   const column=Array.from({length:110},(_,i)=>[p.x,p.y-i]);
+   for (const mode of ['flat','extruded']) {
+     const frames=[];
+     const stop=map.on('render',()=>{
+       const pixels=harness.sample(column);
+       const roof=pixels.findLastIndex(([r,g,b])=>r>90 && r>3*g && r>3*b);
+       frames.push([layer.getBuildingScale(),layer.pickBuilding(p)?.footprintId,pixels[0][0],roof]);
+     });
+     const settled=idle();
+     layer.setBuildingMode(mode,animation,harness.startVideoMotion());
+     await settled;stop();
+     cycles.push(frames);
+   }
+   return [values,...cycles];
  };
  return true;
  }`);
@@ -2438,17 +2455,32 @@ it('keeps a selected roof pickable through an animated reversal on video', async
     fps: 12,
   });
   try {
-    const frames = await evaluate('async()=>await window.reverseRoof()');
+    const [frames, down, up] = await evaluate(
+      'async()=>await window.reverseRoof()'
+    );
     expect(frames.length).toBeGreaterThan(5);
     expect(frames.at(-1)[0]).toBe(1);
     expect(Math.min(...frames.map(([scale]: number[]) => scale))).toBeLessThan(
       0.6
     );
     expect(frames[0][1]).toBeTruthy();
-    for (const [i, [scale, id, r]] of frames.entries()) {
-      expect(id).toBe(frames[0][1]);
-      expect(r).toBeGreaterThan(90);
-      if (i) expect(Math.abs(scale - frames[i - 1][0])).toBeLessThan(0.15);
+    expect(down.at(-1)[0]).toBe(0);
+    expect(up.at(-1)[0]).toBe(1);
+    const flat = down.at(-1)[3],
+      raised = up.at(-1)[3];
+    expect(raised - flat).toBeGreaterThan(20);
+    for (const [scale, , , roof] of [...down, ...up]) {
+      // The roof should move with the reported height, even if the new tiles are slow.
+      expect(Math.abs((roof - flat) / (raised - flat) - scale)).toBeLessThan(
+        0.15
+      );
+    }
+    for (const cycle of [frames, down, up]) {
+      for (const [i, [scale, id, r]] of cycle.entries()) {
+        expect(id).toBe(frames[0][1]);
+        expect(r).toBeGreaterThan(90);
+        if (i) expect(Math.abs(scale - cycle[i - 1][0])).toBeLessThan(0.15);
+      }
     }
   } finally {
     await evaluate.call('browser_stop_video', {});

@@ -74,6 +74,8 @@ export const createMvtBasemap = (
   let targetMode = buildingMode;
   let scale = buildingMode === 'flat' ? 0 : 1;
   let transition: ReturnType<typeof createValueStore> | undefined;
+  let queuedRise:
+    { time: number; interpolation: InterpolationOptions } | undefined;
   const fallback = options.fallbackHeightMeters ?? 0;
   const heightMode = options.fallbackHeightMode ?? 'fixed';
   if (heightMode !== 'fixed' && heightMode !== 'density')
@@ -287,6 +289,15 @@ export const createMvtBasemap = (
     // actual edits by listeners invalidate the frame in progress.
     controller.publishResident();
   });
+  const repaintBuildings = () => {
+    if (!resident.length) {
+      invalidate();
+      return;
+    }
+    presented = false;
+    raster.repaint();
+    controller.refresh();
+  };
   const invalidate = () => {
     selected = presented = false;
     setResident([]);
@@ -297,9 +308,21 @@ export const createMvtBasemap = (
   };
   return {
     hasBuildings: () => activeBlocks.size !== 0,
-    pendingLabels: () => !!transition?.moving() || !!labels?.pending(),
+    pendingLabels: () =>
+      !!queuedRise || !!transition?.moving() || !!labels?.pending(),
     advance: (time: number) => {
       if (!transition) return;
+      if (queuedRise) {
+        if (raster.repainting()) return;
+        // The height clock starts at the first frame with the new roof geometry.
+        transition.apply(
+          [{ value: 1, interpolation: queuedRise.interpolation }],
+          Math.max(time, queuedRise.time),
+          undefined
+        );
+        queuedRise = undefined;
+        return;
+      }
       transition.advance(time);
       scale = transition.current()[0];
       if (
@@ -308,7 +331,7 @@ export const createMvtBasemap = (
         buildingMode !== 'flat'
       ) {
         buildingMode = 'flat';
-        invalidate();
+        repaintBuildings();
       }
     },
     detailDisplay: (
@@ -541,7 +564,7 @@ export const createMvtBasemap = (
         time: number
       ) => {
         const next = mvtBuildingMode(value);
-        if (next === targetMode && !transition?.moving()) return;
+        if (next === targetMode && !queuedRise && !transition?.moving()) return;
         // A slow frame can leave a gap between the displayed pose and the
         // command timestamp. Reverse from that pose, not an unseen future sample.
         const replacement = createValueStore(
@@ -552,6 +575,7 @@ export const createMvtBasemap = (
           [0],
           [0]
         );
+        let rise: typeof queuedRise;
         try {
           replacement.apply(
             [
@@ -563,19 +587,37 @@ export const createMvtBasemap = (
             time,
             undefined
           );
+          if (
+            next === 'extruded' &&
+            replacement.moving() &&
+            (buildingMode === 'flat' || queuedRise) &&
+            resident.length
+          ) {
+            // Preserve the validated options, independent of subsequent caller edits.
+            rise = {
+              time,
+              interpolation: replacement.read(undefined)[0].configuration!,
+            };
+            replacement.apply(
+              [{ value: 0, interpolation: null }],
+              time,
+              undefined
+            );
+          }
         } catch (error) {
           replacement.dispose();
           throw error;
         }
         transition?.dispose();
         transition = replacement;
+        queuedRise = rise;
         scale = transition.current()[0];
         targetMode = next;
         // Keep the extrusions alive throughout the descent, including a reversal.
         const mode = transition.moving() ? 'extruded' : next;
         if (buildingMode !== mode) {
           buildingMode = mode;
-          invalidate();
+          repaintBuildings();
         } else changed(false);
       },
       setBuildingHighlight: (footprintId: string | null, color = '#ffb020') => {
@@ -586,7 +628,7 @@ export const createMvtBasemap = (
         });
         if (next.key === theme.key) return;
         theme = next;
-        invalidate();
+        repaintBuildings();
       },
       setLabelLayout: (value: LabelLayout) => {
         layout = resolveLabelLayout(value, 'fixed');

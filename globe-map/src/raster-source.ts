@@ -135,12 +135,16 @@ export const createRasterSourceData = (
   };
   const requests = createRequestSelection(core);
   let store: ReturnType<typeof createImageStore>;
-  try {
-    store = createImageStore(
+  // A basemap repaint uses the same request selection. Keep borrowing the
+  // displayed images and their picking data until a complete replacement is ready.
+  let previousPaint: typeof store | undefined;
+  const displayedStore = () => previousPaint ?? store;
+  const createStore = (settings: RasterSourceConfiguration) =>
+    createImageStore(
       core,
-      configuration,
+      settings,
       {
-        ...limitsFor(configuration, provider?.retainedTiles),
+        ...limitsFor(settings, provider?.retainedTiles),
         deferParents: provider?.deferParents ?? false,
       },
       () => {
@@ -151,9 +155,11 @@ export const createRasterSourceData = (
         failed(
           Object.assign(new Error(error.message), { sourceId: options.id })
         ),
-      provider?.load ?? loadTile(configuration),
+      provider?.load ?? loadTile(settings),
       provider?.release
     );
+  try {
+    store = createStore(configuration);
   } catch (error) {
     requests.dispose();
     throw error;
@@ -164,6 +170,9 @@ export const createRasterSourceData = (
   let requestSyncPending = false;
   const releaseAllTextures = (): void => {
     for (const view of views) view.lose();
+    const old = previousPaint;
+    previousPaint = undefined;
+    old?.dispose();
   };
   const clearSelections = (): void => {
     requests.clear();
@@ -226,24 +235,7 @@ export const createRasterSourceData = (
           : currentWasBase
             ? Object.freeze({ urlTemplate: next.urlTemplate, cacheKey: '' })
             : previousContext;
-      const nextStore = createImageStore(
-        core,
-        next,
-        {
-          ...limitsFor(next, provider?.retainedTiles),
-          deferParents: provider?.deferParents ?? false,
-        },
-        () => {
-          publish();
-          changed(false);
-        },
-        (error) =>
-          failed(
-            Object.assign(new Error(error.message), { sourceId: options.id })
-          ),
-        provider?.load ?? loadTile(next),
-        provider?.release
-      );
+      const nextStore = createStore(next);
       try {
         if (nextContext === null) nextStore.setContext(null, null);
         else if (
@@ -340,6 +332,19 @@ export const createRasterSourceData = (
       (textures ??= createRasterTextures(gl, meter));
     const view = {
       source,
+      /** Stage new imagery for the private MVT renderer without clearing the current frame.
+       * Superseded paints are cancelled immediately, including their pending workers. */
+      repaint: (): void => {
+        requireActive();
+        if (!provider || !store.getContext()) return;
+        const replacement = createStore(configuration);
+        if (previousPaint) store.dispose();
+        else previousPaint = store;
+        store = replacement;
+        requestSyncPending = true;
+        changed(true);
+      },
+      repainting: () => !!previousPaint,
       checkTileSize: (size: number): void => {
         const maximum = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number | null;
         if (maximum && size > maximum)
@@ -378,7 +383,7 @@ export const createRasterSourceData = (
           packetSource: (): RasterPacketSource => {
             active();
             if (binding?.current()) return binding;
-            const currentStore = store,
+            const currentStore = displayedStore(),
               currentTextures = imageTextures();
             binding = {
               images: currentStore.pointer,
@@ -389,7 +394,7 @@ export const createRasterSourceData = (
               current: () =>
                 !disposed &&
                 displays.get(id) === display &&
-                store === currentStore &&
+                displayedStore() === currentStore &&
                 textures === currentTextures,
             };
             return binding;
@@ -478,6 +483,7 @@ export const createRasterSourceData = (
       suspend: (): void => {
         selecting = false;
         provider?.use([]);
+        if (previousPaint) releaseAllTextures();
         if (displays.size === allDisplays.size) clearSelections();
         updateRequests();
         releaseTextures();
@@ -498,9 +504,11 @@ export const createRasterSourceData = (
           return;
         meter = camera.core.meter;
         filterDisplays();
-        const current = store;
+        const requested = store;
         synchronizeRequests();
-        if (disposed || current !== store) return;
+        if (disposed || requested !== store) return;
+        if (previousPaint && !store.pending()) releaseAllTextures();
+        const current = displayedStore();
         const used =
           displays.size === allDisplays.size
             ? current.used(requests.pointer)
@@ -511,7 +519,7 @@ export const createRasterSourceData = (
                   )
                 ),
               ];
-        if (disposed || current !== store) return;
+        if (disposed || current !== displayedStore()) return;
         if (used.length || textures) imageTextures().prepare(used);
         provider?.use(used.map(current.image));
       },
@@ -557,6 +565,7 @@ export const createRasterSourceData = (
       disposed = true;
       completeDisposal([
         store.dispose,
+        () => previousPaint?.dispose(),
         ...Array.from(views, (view) => view.dispose),
         requests.dispose,
         () => allDisplays.clear(),

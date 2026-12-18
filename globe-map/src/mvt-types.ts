@@ -227,6 +227,7 @@ export interface MvtLayer extends Omit<RasterLayer, 'type' | 'source'> {
   readonly pickBuilding: (point: ScreenPoint) => MvtBuildingHit | undefined;
   /** Sets building presentation. @param mode Extruded solids or flat footprints.
    * @param interpolation Height transition on the map clock. Omission switches immediately.
+   * When raising a flat map, interpolation starts once the roof geometry is available.
    * @param timestampMs Command time in milliseconds. Defaults to performance.now(). */
   readonly setBuildingMode: (
     mode: MvtBuildingMode,
