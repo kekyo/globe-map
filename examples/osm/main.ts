@@ -247,27 +247,27 @@ const pointerPosition = (event: PointerEvent): ScreenPoint => {
   };
 };
 const inspect = (point: ScreenPoint) => {
-  const symbol = map.pickSymbol(point);
-  if (symbol) vectorLayer.setBuildingHighlight(null);
+  const vector = tileType.value !== 'raster';
+  const symbol = vector ? map.pickSymbol(point) : undefined;
+  // A station label and the building underneath can describe different features.
+  const lines: string[] = [];
   if (symbol?.sourceLayer && symbol.featureId !== undefined) {
     const feature = map
       .getMvtFeatures(vectorSource)
       .getFeature(symbol.sourceLayer, symbol.featureId);
     if (feature) {
-      selection.value = [
-        symbol.sourceLayer,
-        String(symbol.featureId),
+      lines.push(
+        `Symbol · ${symbol.sourceLayer}`,
+        `Symbol feature ID: ${symbol.featureId}`,
         JSON.stringify(
           feature.properties,
           (_, v) => (typeof v === 'bigint' ? String(v) : v),
           2
-        ),
-      ].join('\n');
-      return;
+        )
+      );
     }
   }
-  const hit = tileType.value !== 'raster' && vectorLayer.pickBuilding(point);
-  vectorLayer.setBuildingHighlight(hit ? hit.footprintId : null, '#fda630');
+  const hit = vector ? vectorLayer.pickBuilding(point) : undefined;
   if (hit) {
     const feature = map
       .getMvtFeatures(vectorSource)
@@ -279,11 +279,11 @@ const inspect = (point: ScreenPoint) => {
         heights.checked && levels
           ? `${Number(levels.roofMeters.toFixed(1))} m${levels.estimated ? ' (estimated)' : ''} · base ${levels.baseMeters} m`
           : 'Flat footprint';
-      const lines = [
+      lines.push(
         `Building · ${hit.sourceLayer}`,
         `Footprint ID: ${hit.footprintId}`,
-        `Tile feature ID: ${hit.id}`,
-      ];
+        `Tile feature ID: ${hit.id}`
+      );
       if (feature.originalId !== undefined)
         lines.push(`Source ID: ${feature.originalId}`);
       lines.push(
@@ -294,9 +294,12 @@ const inspect = (point: ScreenPoint) => {
           2
         )
       );
-      selection.value = lines.join('\n');
-      return;
     }
+  }
+  vectorLayer.setBuildingHighlight(hit?.footprintId ?? null, '#fda630');
+  if (lines.length) {
+    selection.value = lines.join('\n');
+    return;
   }
   const at = map.pickSurface(point);
   selection.value = at
