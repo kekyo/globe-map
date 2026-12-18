@@ -1869,8 +1869,7 @@ export const createLayerEngine = (
         }
       }
 
-      const [width, height] = lighting.values(27, 2);
-      const symbols = createSymbolFrame(width, height);
+      const symbols = createSymbolFrame(lighting);
       for (const layer of layers) {
         if (
           !displayed(layer) ||

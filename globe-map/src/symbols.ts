@@ -109,11 +109,81 @@ export const placeSymbols = <T extends Candidate>(items: readonly T[]) => {
   return hidden;
 };
 
+// Keep the part of a tilted surface icon that crosses the near plane. Clipping
+// before dividing by w also handles vertices behind the camera.
+const surfaceSymbol = (
+  vertices: Float32Array,
+  width: number,
+  height: number,
+  sphere: Float32Array | undefined
+) => {
+  let polygon = [0, 1, 3, 2].map((i) =>
+    Array.from(vertices.subarray(i * 4, i * 4 + 4))
+  );
+  for (const sign of [-1, 1]) {
+    const next: number[][] = [];
+    for (let i = 0; i < polygon.length; i++) {
+      const a = polygon[i],
+        b = polygon[(i + 1) % polygon.length];
+      const da = a[3] + sign * a[2],
+        db = b[3] + sign * b[2];
+      if (da >= 0) next.push(a);
+      if (da < 0 !== db < 0) {
+        const t = da / (da - db);
+        next.push(a.map((n, j) => n + t * (b[j] - n)));
+      }
+    }
+    polygon = next;
+  }
+  const points = polygon
+    .filter((v) => v[3] > 0)
+    .map(([x, y, , w]) => ({
+      x: (width * (1 + x / w)) / 2,
+      y: (height * (1 - y / w)) / 2,
+      inverse: 1 / w,
+    }));
+  return {
+    points,
+    contains: (p: ScreenPoint) => {
+      for (let i = 2; i < points.length; i++) {
+        const a = points[0],
+          b = points[i - 1],
+          c = points[i],
+          area = cross(a, b, c);
+        if (!area) continue;
+        const u = cross(b, c, p) / area,
+          v = cross(c, a, p) / area,
+          w = cross(a, b, p) / area;
+        if (u < 0 || v < 0 || w < 0) continue;
+        if (!sphere) return true;
+        // Match the sphere test in icon-renderer, including the contact tolerance.
+        const [tx, ty, , , , altitude, cx, cy, cz] = sphere;
+        const x = ((2 * p.x) / width - 1) * tx,
+          y = (1 - (2 * p.y) / height) * ty;
+        const dot = cx * x + cy * y - cz,
+          k = altitude * (2 * 6378137 + altitude);
+        const d = dot * dot - (1 + x * x + y * y) * k;
+        if (dot <= 0 || d < 0) return true;
+        const depth = k / (dot + Math.sqrt(d));
+        return (
+          1 / (a.inverse * u + b.inverse * v + c.inverse * w) <=
+          depth + Math.max(0.001, depth * 0.000001)
+        );
+      }
+      return false;
+    },
+  };
+};
+
 type Probe = (point: ScreenPoint) => SymbolHit | undefined;
 type Register = Candidate & { reject: () => void };
 /** Captures the exact screen strips and draw order of one view.
- * @param width CSS width. @param height CSS height. @returns Frame-local placement and hit queries. */
-export const createSymbolFrame = (width: number, height: number) => {
+ * @param draw Common view uniforms for the presented frame. @returns Frame-local placement and hit queries. */
+export const createSymbolFrame = (
+  draw: import('./draw-frame.ts').DrawFrame
+) => {
+  const [width, height] = draw.values(27, 2);
+  let sphere: Float32Array | undefined;
   const items: Register[] = [];
   const icons: Probe[] = [],
     labels: Probe[] = [];
@@ -153,13 +223,15 @@ export const createSymbolFrame = (width: number, height: number) => {
       if (!frame.indexCount) return;
       const epoch = points.symbolEpoch();
       const invisible = new Set<number>();
-      blocked.set(layerId, invisible);
+      if (layout) blocked.set(layerId, invisible);
+      const surfaces = new Map<number, ReturnType<typeof surfaceSymbol>>();
       // The next preparation may grow the heap or recycle a slot. Copy only the visible
       // order and its homogeneous positions. Resolve IDs lazily on pointer input.
       const length = frame.indexCount / 6;
       const order = new Uint32Array(length),
         xy = new Float32Array(length * 8);
       const corners = (i: number) =>
+        surfaces.get(i)?.points ??
         [0, 2, 4, 6].map((n) => ({ x: xy[i * 8 + n], y: xy[i * 8 + n + 1] }));
       for (let i = 0; i < length; i++) {
         const slot = frame.indices[i * 6] >>> 2;
@@ -172,11 +244,18 @@ export const createSymbolFrame = (width: number, height: number) => {
           invisible.add(slot);
           continue;
         }
+        const testSphere = frame.paint[slot * 40 + 8] > 0.5;
         for (let j = 0; j < 4; j++) {
           const at = slot * 16 + j * 4,
             w = frame.corners[at + 3];
-          if (w <= 0) {
-            invisible.add(slot);
+          if (testSphere || w < Math.abs(frame.corners[at + 2]) || w <= 0) {
+            const surface = surfaceSymbol(
+              frame.corners.subarray(slot * 16, slot * 16 + 16),
+              width,
+              height,
+              testSphere ? (sphere ??= draw.values(18, 9).slice()) : undefined
+            );
+            surfaces.set(i, surface);
             break;
           }
           xy[8 * i + j * 2] = ((1 + frame.corners[at] / w) * width) / 2;
@@ -196,14 +275,20 @@ export const createSymbolFrame = (width: number, height: number) => {
       }
       icons.push((p) => {
         for (let i = length - 1; i >= 0; i--) {
-          const k = i * 8;
-          if (
-            p.x < Math.min(xy[k], xy[k + 2], xy[k + 4], xy[k + 6]) ||
-            p.x > Math.max(xy[k], xy[k + 2], xy[k + 4], xy[k + 6])
-          )
-            continue;
+          if (invisible.has(order[i])) continue;
+          const surface = surfaces.get(i);
+          if (surface) {
+            if (!surface.contains(p)) continue;
+          } else {
+            const k = i * 8;
+            if (
+              p.x < Math.min(xy[k], xy[k + 2], xy[k + 4], xy[k + 6]) ||
+              p.x > Math.max(xy[k], xy[k + 2], xy[k + 4], xy[k + 6])
+            )
+              continue;
+            if (!insideSymbol(corners(i), p)) continue;
+          }
           const slot = order[i];
-          if (invisible.has(slot) || !insideSymbol(corners(i), p)) continue;
           const id = points.symbolId(slot, epoch);
           if (id !== undefined)
             return {
